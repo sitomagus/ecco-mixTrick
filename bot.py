@@ -312,7 +312,8 @@ CATALOGO_INICIAL = {
     ST_NEW_NOME,
     ST_MIDIA,
     ST_TIER,
-) = range(12)
+    ST_TIER_MODE,
+) = range(13)
 
 # Estados do assistente /editcarta
 (
@@ -1155,9 +1156,11 @@ async def main():
             ],
             ST_NEW_NOME: [MessageHandler(filters.TEXT & ~filters.COMMAND, wiz_receber_novo_nome)],
             ST_MIDIA: [MessageHandler(filters.PHOTO | filters.Document.IMAGE | filters.ANIMATION, wiz_receber_midia)],
+            ST_TIER_MODE: [CallbackQueryHandler(wiz_escolher_modo_tier, pattern=r"^wiz_mode\|(auto|manual)$")],
             ST_TIER: [CallbackQueryHandler(wiz_escolher_tier, pattern=r"^wiz_tier")],
         },
         fallbacks=[
+            CommandHandler("cancel", wiz_cancel),
             CommandHandler("cancelar", wiz_cancel),
             CallbackQueryHandler(wiz_cancel, pattern=r"^wiz_cancel$"),
         ],

@@ -5,7 +5,7 @@ def bind_namespace(namespace):
     """Disponibiliza os helpers compartilhados do ponto de entrada."""
     globals().update({key: value for key, value in namespace.items() if not key.startswith("__")})
 
-__all__ = ["montar_teclado_categorias", "montar_teclado_subcategorias", "montar_teclado_subsubcategorias", "montar_teclado_nomes", "_wiz_start_common", "wiz_start", "wiz_start_event", "wiz_start_event_command", "wiz_start_add_tier", "wiz_escolher_cat", "wiz_receber_nova_cat", "wiz_decidir_sub", "wiz_escolher_sub", "wiz_receber_nova_sub", "wiz_decidir_subsub", "wiz_escolher_subsub", "wiz_receber_nova_subsub", "wiz_escolher_nome", "wiz_receber_novo_nome", "wiz_receber_midia", "wiz_escolher_tier", "_salvar_nova_carta", "wiz_finish", "wiz_cancel", "_carregar_carta_dict", "_montar_lista_selecao_edicao", "_montar_resultados_edicao", "_montar_menu_edicao", "ed_start", "ed_receber_id_texto", "ed_menu_callback", "ed_receber_nome", "ed_escolher_cat", "ed_receber_nova_cat", "ed_decidir_sub", "ed_escolher_sub", "ed_receber_nova_sub", "ed_decidir_subsub", "ed_escolher_subsub", "ed_receber_nova_subsub", "ed_receber_midia", "ed_escolher_tier", "ed_cancel"]
+__all__ = ["montar_teclado_categorias", "montar_teclado_subcategorias", "montar_teclado_subsubcategorias", "montar_teclado_nomes", "_wiz_start_common", "wiz_start", "wiz_start_event", "wiz_start_event_command", "wiz_start_add_tier", "wiz_escolher_cat", "wiz_receber_nova_cat", "wiz_decidir_sub", "wiz_escolher_sub", "wiz_receber_nova_sub", "wiz_decidir_subsub", "wiz_escolher_subsub", "wiz_receber_nova_subsub", "wiz_escolher_nome", "wiz_receber_novo_nome", "wiz_escolher_modo_tier", "wiz_receber_midia", "wiz_escolher_tier", "_salvar_nova_carta", "wiz_finish", "wiz_cancel", "_carregar_carta_dict", "_montar_lista_selecao_edicao", "_montar_resultados_edicao", "_montar_menu_edicao", "ed_start", "ed_receber_id_texto", "ed_menu_callback", "ed_receber_nome", "ed_escolher_cat", "ed_receber_nova_cat", "ed_decidir_sub", "ed_escolher_sub", "ed_receber_nova_sub", "ed_decidir_subsub", "ed_escolher_subsub", "ed_receber_nova_subsub", "ed_receber_midia", "ed_escolher_tier", "ed_cancel"]
 
 def montar_teclado_categorias():
     conn = get_db()
@@ -118,7 +118,7 @@ def montar_teclado_nomes(context: ContextTypes.DEFAULT_TYPE):
         if event_id is not None:
             selo = "evento"
         else:
-            selo = ("✅" if qtd_tiers >= 5 else f"{qtd_tiers}/5") if categoria_usa_tiers(cat_id) else "tier único"
+            selo = ("✅" if qtd_tiers >= 6 else f"{qtd_tiers}/6") if categoria_usa_tiers(cat_id) else "tier único"
         linha.append(InlineKeyboardButton(f"{nome_art} ({selo})", callback_data=f"wiz_nome|{idx}"))
         if len(linha) == 2:
             botoes.append(linha)
@@ -142,6 +142,77 @@ def montar_teclado_nomes(context: ContextTypes.DEFAULT_TYPE):
     botoes.append([InlineKeyboardButton("📂 Trocar categoria/subcategoria", callback_data="wiz_change_location")])
     botoes.append([InlineKeyboardButton("✅ Finalizar sessão", callback_data="wiz_finish")])
     return InlineKeyboardMarkup(botoes)
+
+def _tiers_livres(context: ContextTypes.DEFAULT_TYPE, nome: str | None = None):
+    """Tier IDs ainda não usados para este nome e localização."""
+    nome = nome or context.user_data.get("nome_carta")
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute(
+        """SELECT tier FROM cartas WHERE LOWER(nome)=LOWER(%s) AND event_id IS NULL
+           AND categoria_id=%s AND subcategoria_id IS NOT DISTINCT FROM %s
+           AND subsubcategoria_id IS NOT DISTINCT FROM %s""",
+        (nome, context.user_data["cat_id"], context.user_data.get("sub_id"), context.user_data.get("subsub_id")),
+    )
+    usados = {row[0] for row in cur.fetchall()}
+    cur.close(); conn.close()
+    return [tier for tier in range(1, 7) if tier not in usados]
+
+async def _pedir_modo_ou_imagem(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Categorias tier único e cartas de evento pulam a escolha de tier."""
+    msg = update.effective_message
+    nome = context.user_data["nome_carta"]
+    cat_id = context.user_data["cat_id"]
+    if context.user_data.get("event_id") or not categoria_usa_tiers(cat_id):
+        context.user_data["cadastro_modo"] = "unico"
+        texto = (
+            f"🎧 <b>{esc(nome)}</b>\n\nEnvie a <b>foto</b> ou <b>GIF</b> da carta.\n"
+            f"<i>(Fotos são padronizadas automaticamente em {LARGURA_CARTA}×{ALTURA_CARTA})</i>"
+        )
+        if update.callback_query:
+            await update.callback_query.edit_message_text(texto, parse_mode="HTML")
+        else:
+            await msg.reply_text(texto, parse_mode="HTML")
+        return ST_MIDIA
+
+    livres = _tiers_livres(context)
+    if not livres:
+        await msg.reply_text(
+            f"⚠️ <b>{esc(nome)}</b> já tem todos os seis tiers cadastrados.",
+            reply_markup=montar_teclado_nomes(context), parse_mode="HTML",
+        )
+        return ST_NOME
+    context.user_data["tiers_livres"] = livres
+    teclado = InlineKeyboardMarkup([
+        [InlineKeyboardButton("⚡ Cadastro automático", callback_data="wiz_mode|auto")],
+        [InlineKeyboardButton("🎚️ Escolher tier", callback_data="wiz_mode|manual")],
+        [InlineKeyboardButton("❌ Cancelar", callback_data="wiz_cancel")],
+    ])
+    texto = (
+        f"🎧 <b>{esc(nome)}</b> — escolha como cadastrar:\n\n"
+        "⚡ <b>Automático:</b> envie as imagens em sequência; o bot usa cada próximo tier livre.\n"
+        "🎚️ <b>Escolher tier:</b> selecione um tier agora para cadastrar só essa versão.\n\n"
+        "Envie <code>/cancel</code> a qualquer momento para parar."
+    )
+    if update.callback_query:
+        await update.callback_query.edit_message_text(texto, reply_markup=teclado, parse_mode="HTML")
+    else:
+        await msg.reply_text(texto, reply_markup=teclado, parse_mode="HTML")
+    return ST_TIER_MODE
+
+async def _pedir_imagem(update: Update, context: ContextTypes.DEFAULT_TYPE, tier: int | None = None):
+    nome = context.user_data["nome_carta"]
+    tier_txt = f" do <b>{TIERS_CONFIG[tier]['nome']}</b>" if tier is not None else ""
+    modo_txt = "\nEnvie <code>/cancel</code> para parar o cadastro automático." if context.user_data.get("cadastro_modo") == "auto" else ""
+    texto = (
+        f"🎧 <b>{esc(nome)}</b>{tier_txt}{modo_txt}\n\nEnvie a <b>foto</b> ou <b>GIF</b> da carta.\n"
+        f"<i>(Fotos são padronizadas automaticamente em {LARGURA_CARTA}×{ALTURA_CARTA})</i>"
+    )
+    if update.callback_query:
+        await update.callback_query.edit_message_text(texto, parse_mode="HTML")
+    else:
+        await update.effective_message.reply_text(texto, parse_mode="HTML")
+    return ST_MIDIA
 
 async def _wiz_start_common(update: Update, context: ContextTypes.DEFAULT_TYPE, event_id=None, event_name=None):
     if not tem_permissao(update.effective_user.id,"molduras_eventos" if event_id is not None else "cartas"):
@@ -203,9 +274,14 @@ async def wiz_start_add_tier(update: Update, context: ContextTypes.DEFAULT_TYPE)
     nome,cat_id,cat_nome,sub_id,sub_nome,subsub_id,subsub_nome,_=row
     if not categoria_usa_tiers(cat_id):
         await q.answer("Essa categoria está configurada com tier único.",show_alert=True); return ConversationHandler.END
-    context.user_data.clear(); context.user_data.update({"admin_id":q.from_user.id,"nome_carta":nome,"cat_id":cat_id,"cat_nome":cat_nome,"sub_id":sub_id,"sub_nome":sub_nome,"subsub_id":subsub_id,"subsub_nome":subsub_nome,"event_id":None})
-    await q.answer(); await q.message.reply_text(f"➕ Adicionando outro tier de <b>{esc(nome)}</b>. Envie a foto/GIF e depois escolha o tier livre.",parse_mode="HTML")
-    return ST_MIDIA
+    context.user_data.clear(); context.user_data.update({"admin_id":q.from_user.id,"nome_carta":nome,"cat_id":cat_id,"cat_nome":cat_nome,"sub_id":sub_id,"sub_nome":sub_nome,"subsub_id":subsub_id,"subsub_nome":subsub_nome,"event_id":None,"cadastro_modo":"manual"})
+    livres = _tiers_livres(context, nome)
+    if not livres:
+        await q.answer("Esse nome já tem todos os tiers cadastrados.", show_alert=True)
+        return ConversationHandler.END
+    await q.answer()
+    await q.message.reply_text(f"➕ Escolha o tier livre para <b>{esc(nome)}</b>; depois envie a imagem:", parse_mode="HTML")
+    return await _mostrar_tiers_manuais(update, context)
 
 async def wiz_escolher_cat(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
@@ -558,23 +634,17 @@ async def wiz_escolher_nome(update: Update, context: ContextTypes.DEFAULT_TYPE):
     cur.close()
     conn.close()
 
-    if (context.user_data.get("event_id") and total_tiers >= 1) or (modo_tiers and total_tiers >= 5) or (not modo_tiers and total_tiers >= 1):
+    if (context.user_data.get("event_id") and total_tiers >= 1) or (modo_tiers and total_tiers >= 6) or (not modo_tiers and total_tiers >= 1):
         if context.user_data.get("event_id"):
             msg = "já tem carta cadastrada nesse evento!"
         else:
-            msg = "já está completo (5/5 tiers)!" if modo_tiers else "já tem sua carta única cadastrada nessa categoria!"
+            msg = "já está completo (6/6 tiers)!" if modo_tiers else "já tem sua carta única cadastrada nessa categoria!"
         await query.answer(f"{nome_escolhido} {msg}", show_alert=True)
         return ST_NOME
 
     await query.answer()
     context.user_data["nome_carta"] = nome_escolhido
-    await query.edit_message_text(
-        f"🎧 <b>Nome selecionado:</b> {esc(nome_escolhido)}\n\n"
-        "Envie agora a <b>foto</b> ou <b>GIF</b> da carta:\n"
-        f"<i>(Fotos são padronizadas automaticamente em {LARGURA_CARTA}×{ALTURA_CARTA})</i>",
-        parse_mode="HTML"
-    )
-    return ST_MIDIA
+    return await _pedir_modo_ou_imagem(update, context)
 
 async def wiz_receber_novo_nome(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if update.effective_user.id != context.user_data.get("admin_id"):
@@ -592,7 +662,7 @@ async def wiz_receber_novo_nome(update: Update, context: ContextTypes.DEFAULT_TY
     cur.close()
     conn.close()
 
-    if ja_existe and (context.user_data.get("event_id") or not categoria_usa_tiers(context.user_data["cat_id"]) or ja_existe[1] >= 5):
+    if ja_existe and (context.user_data.get("event_id") or not categoria_usa_tiers(context.user_data["cat_id"]) or ja_existe[1] >= 6):
         await update.message.reply_text(
             f"⚠️ <b>{esc(ja_existe[0])}</b> já está cadastrado nessa localização. "
             "Escolha outro nome ou troque a categoria/subcategoria:",
@@ -603,13 +673,37 @@ async def wiz_receber_novo_nome(update: Update, context: ContextTypes.DEFAULT_TY
 
     nome_canonico = ja_existe[0] if ja_existe else novo_nome
     context.user_data["nome_carta"] = nome_canonico
-    await update.message.reply_text(
-        f"🎧 <b>Nome:</b> {esc(nome_canonico)}\n\n"
-        "Envie agora a <b>foto</b> ou <b>GIF</b> da carta:\n"
-        f"<i>(Fotos são padronizadas automaticamente em {LARGURA_CARTA}×{ALTURA_CARTA})</i>",
-        parse_mode="HTML"
+    await update.message.reply_text(f"🎧 <b>Nome:</b> {esc(nome_canonico)}", parse_mode="HTML")
+    return await _pedir_modo_ou_imagem(update, context)
+
+async def wiz_escolher_modo_tier(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    if query.from_user.id != context.user_data.get("admin_id"):
+        await query.answer("Esse menu pertence a outro editor.", show_alert=True)
+        return ST_TIER_MODE
+    mode = query.data.split("|", 1)[1]
+    livres = _tiers_livres(context)
+    if not livres:
+        await query.answer("Todos os tiers deste nome já foram cadastrados.", show_alert=True)
+        return ST_NOME
+    await query.answer()
+    if mode == "auto":
+        context.user_data["cadastro_modo"] = "auto"
+        context.user_data["tier_escolhido"] = livres[0]
+        context.user_data["tiers_livres"] = livres
+        return await _pedir_imagem(update, context, livres[0])
+
+    context.user_data["cadastro_modo"] = "manual"
+    botoes = []
+    for tier in livres:
+        emoji = texto_limpo_botao(obter_emoji_tier(tier))
+        botoes.append([InlineKeyboardButton(f"{emoji} {TIERS_CONFIG[tier]['nome']}", callback_data=f"wiz_tier|{tier}")])
+    botoes.append([InlineKeyboardButton("❌ Cancelar", callback_data="wiz_cancel")])
+    await query.edit_message_text(
+        f"🎚️ Escolha o tier para <b>{esc(context.user_data['nome_carta'])}</b>:",
+        reply_markup=InlineKeyboardMarkup(botoes), parse_mode="HTML",
     )
-    return ST_MIDIA
+    return ST_TIER
 
 async def wiz_receber_midia(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if update.effective_user.id != context.user_data.get("admin_id"):
@@ -650,25 +744,37 @@ async def wiz_receber_midia(update: Update, context: ContextTypes.DEFAULT_TYPE):
             return ST_NOME
         return await _salvar_nova_carta(update, context, 1)
 
-    conn = get_db(); cur = conn.cursor()
-    cur.execute("SELECT tier FROM cartas WHERE LOWER(nome) = LOWER(%s) AND event_id IS NULL AND categoria_id = %s AND subcategoria_id IS NOT DISTINCT FROM %s AND subsubcategoria_id IS NOT DISTINCT FROM %s", (nome_carta, cat_id, context.user_data.get("sub_id"), context.user_data.get("subsub_id")))
-    ocupados = {r[0] for r in cur.fetchall()}; cur.close(); conn.close()
+    modo = context.user_data.get("cadastro_modo")
+    if modo == "auto":
+        tier = context.user_data.get("tier_escolhido")
+        if tier not in _tiers_livres(context, nome_carta):
+            await msg.reply_text("⚠️ Esse tier já foi preenchido. Vou selecionar o próximo tier livre.")
+            livres = _tiers_livres(context, nome_carta)
+            if not livres:
+                await msg.reply_text("✅ Todos os tiers desse nome já foram cadastrados.", reply_markup=montar_teclado_nomes(context))
+                return ST_NOME
+            tier = livres[0]
+            context.user_data["tier_escolhido"] = tier
+        return await _salvar_nova_carta(update, context, tier)
+    if modo == "manual":
+        tier = context.user_data.get("tier_escolhido")
+        if tier not in _tiers_livres(context, nome_carta):
+            await msg.reply_text("⚠️ Esse tier não está mais livre. Escolha o tier novamente.")
+            return await _mostrar_tiers_manuais(update, context)
+        return await _salvar_nova_carta(update, context, tier)
+    await msg.reply_text("⚠️ Escolha primeiro cadastro automático ou tier manual.")
+    return await _pedir_modo_ou_imagem(update, context)
 
-    botoes = []
-    tiers_disponiveis = range(1, 7) if categoria_usa_tiers(cat_id) else range(1, 2)
-    for t in tiers_disponiveis:
-        t_cfg = TIERS_CONFIG[t]
-        em_btn = texto_limpo_botao(obter_emoji_tier(t))
-        if t in ocupados:
-            botoes.append([InlineKeyboardButton(f"⛔ {t_cfg['nome']} (Já existe)", callback_data=f"wiz_tier_lock|{t}")])
-        else:
-            botoes.append([InlineKeyboardButton(f"{em_btn} {t_cfg['nome']}", callback_data=f"wiz_tier|{t}")])
+async def _mostrar_tiers_manuais(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    livres = _tiers_livres(context)
+    botoes = [[InlineKeyboardButton(
+        f"{texto_limpo_botao(obter_emoji_tier(t))} {TIERS_CONFIG[t]['nome']}",
+        callback_data=f"wiz_tier|{t}",
+    )] for t in livres]
     botoes.append([InlineKeyboardButton("❌ Cancelar", callback_data="wiz_cancel")])
-
-    await msg.reply_text(
-        f"<b>Passo 5/5</b> — Escolha o <b>Tier</b> para <b>{esc(nome_carta)}</b>:",
-        reply_markup=InlineKeyboardMarkup(botoes),
-        parse_mode="HTML"
+    await update.effective_message.reply_text(
+        f"🎚️ Escolha um tier livre para <b>{esc(context.user_data['nome_carta'])}</b>:",
+        reply_markup=InlineKeyboardMarkup(botoes), parse_mode="HTML",
     )
     return ST_TIER
 
@@ -683,15 +789,15 @@ async def wiz_escolher_tier(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return ST_TIER
 
     tier = int(query.data.split("|")[1])
-    nome_carta = context.user_data["nome_carta"]
-    cat_id = context.user_data["cat_id"]
-    event_id = context.user_data.get("event_id")
-    if event_id:
-        tier = 1
-    if not categoria_usa_tiers(cat_id) and tier != 1:
-        await query.answer("Essa categoria usa tier único.", show_alert=True)
-        return ST_TIER
-    return await _salvar_nova_carta(update, context, tier)
+    tier = int(query.data.split("|")[1])
+    livres = _tiers_livres(context)
+    if tier not in livres:
+        await query.answer("Esse tier já está cadastrado. Escolha outro.", show_alert=True)
+        return await _mostrar_tiers_manuais(update, context)
+    context.user_data["tier_escolhido"] = tier
+    context.user_data["cadastro_modo"] = "manual"
+    await query.answer()
+    return await _pedir_imagem(update, context, tier)
 
 async def _salvar_nova_carta(update: Update, context: ContextTypes.DEFAULT_TYPE, tier: int):
     msg = update.effective_message
@@ -755,14 +861,37 @@ async def _salvar_nova_carta(update: Update, context: ContextTypes.DEFAULT_TYPE,
     else:
         linha_carta = f"🃏 <b>{nova_id}. {esc(nome_carta)}</b> • tier único"
 
-    texto_sessao = [list(linha) for linha in montar_teclado_nomes(context).inline_keyboard]
-    await msg.reply_text(
-        f"✅ <b>Carta cadastrada com sucesso!</b>\n\n" +
-        linha_carta + f"\n💿 <b>{cat_codigo}. {local_str}</b>\n\n"
-        "🔁 <b>Cadastro contínuo ativo.</b> Envie o próximo nome para adicionar outra carta nesta mesma localização.",
-        reply_markup=InlineKeyboardMarkup(texto_sessao),
-        parse_mode="HTML"
-    )
+    teclado_nomes = montar_teclado_nomes(context)
+    auto = context.user_data.get("cadastro_modo") == "auto" and not event_id
+    if auto:
+        livres = _tiers_livres(context, nome_carta)
+        if livres:
+            proximo = livres[0]
+            context.user_data["tier_escolhido"] = proximo
+            context.user_data["tiers_livres"] = livres
+            await msg.reply_text(
+                f"✅ <b>Carta cadastrada!</b>\n\n{linha_carta}\n💿 <b>{cat_codigo}. {local_str}</b>\n\n"
+                f"⚡ Envie a próxima imagem: ela será <b>{TIERS_CONFIG[proximo]['nome']}</b>.\n"
+                "Envie <code>/cancel</code> para parar.", parse_mode="HTML",
+            )
+            for key in ("raw_file_id", "media_type"):
+                context.user_data.pop(key, None)
+            return ST_MIDIA
+        context.user_data.pop("cadastro_modo", None)
+        context.user_data.pop("tier_escolhido", None)
+        await msg.reply_text(
+            f"✅ <b>Cadastro automático concluído!</b> Todos os seis tiers de <b>{esc(nome_carta)}</b> foram cadastrados.\n\n"
+            f"{linha_carta}\n💿 <b>{cat_codigo}. {local_str}</b>\n\nEscolha outro nome ou finalize a sessão:",
+            reply_markup=teclado_nomes, parse_mode="HTML",
+        )
+    else:
+        for key in ("cadastro_modo", "tier_escolhido", "tiers_livres"):
+            context.user_data.pop(key, None)
+        await msg.reply_text(
+            f"✅ <b>Carta cadastrada com sucesso!</b>\n\n{linha_carta}\n💿 <b>{cat_codigo}. {local_str}</b>\n\n"
+            "Escolha outro nome para continuar nesta localização ou finalize a sessão.",
+            reply_markup=teclado_nomes, parse_mode="HTML",
+        )
     for key in ("nome_carta", "raw_file_id", "media_type"):
         context.user_data.pop(key, None)
     return ST_NOME
