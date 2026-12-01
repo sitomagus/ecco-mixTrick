@@ -1148,7 +1148,11 @@ async def main():
             ST_ASK_SUBSUB_CHOICE: [CallbackQueryHandler(wiz_decidir_subsub, pattern=r"^wiz_subsub_(sim|nao)$")],
             ST_SUBSUB: [CallbackQueryHandler(wiz_escolher_subsub, pattern=r"^wiz_(subsub\|.+|new_subsub|no_subsub)$")],
             ST_NEW_SUBSUB: [MessageHandler(filters.TEXT & ~filters.COMMAND, wiz_receber_nova_subsub)],
-            ST_NOME: [CallbackQueryHandler(wiz_escolher_nome, pattern=r"^wiz_(nome\|.+|new_nome|new_subsub_from_nome)$")],
+            ST_NOME: [
+                CallbackQueryHandler(wiz_escolher_nome, pattern=r"^wiz_(nome\|.+|new_nome|new_sub|new_subsub_from_nome|choose_subsub|change_location)$"),
+                CallbackQueryHandler(wiz_finish, pattern=r"^wiz_finish$"),
+                MessageHandler(filters.TEXT & ~filters.COMMAND, wiz_receber_novo_nome),
+            ],
             ST_NEW_NOME: [MessageHandler(filters.TEXT & ~filters.COMMAND, wiz_receber_novo_nome)],
             ST_MIDIA: [MessageHandler(filters.PHOTO | filters.Document.IMAGE | filters.ANIMATION, wiz_receber_midia)],
             ST_TIER: [CallbackQueryHandler(wiz_escolher_tier, pattern=r"^wiz_tier")],
