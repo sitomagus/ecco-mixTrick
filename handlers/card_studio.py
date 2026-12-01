@@ -1,0 +1,1578 @@
+"""Handlers desta área. Serviços comuns são ligados por bot.py no startup."""
+from __future__ import annotations
+
+def bind_namespace(namespace):
+    """Disponibiliza os helpers compartilhados do ponto de entrada."""
+    globals().update({key: value for key, value in namespace.items() if not key.startswith("__")})
+
+__all__ = ["montar_teclado_categorias", "montar_teclado_subcategorias", "montar_teclado_subsubcategorias", "montar_teclado_nomes", "_wiz_start_common", "wiz_start", "wiz_start_event", "wiz_start_event_command", "wiz_start_add_tier", "wiz_escolher_cat", "wiz_receber_nova_cat", "wiz_decidir_sub", "wiz_escolher_sub", "wiz_receber_nova_sub", "wiz_decidir_subsub", "wiz_escolher_subsub", "wiz_receber_nova_subsub", "wiz_escolher_nome", "wiz_receber_novo_nome", "wiz_receber_midia", "wiz_escolher_tier", "wiz_cancel", "_carregar_carta_dict", "_montar_lista_selecao_edicao", "_montar_resultados_edicao", "_montar_menu_edicao", "ed_start", "ed_receber_id_texto", "ed_menu_callback", "ed_receber_nome", "ed_escolher_cat", "ed_receber_nova_cat", "ed_decidir_sub", "ed_escolher_sub", "ed_receber_nova_sub", "ed_decidir_subsub", "ed_escolher_subsub", "ed_receber_nova_subsub", "ed_receber_midia", "ed_escolher_tier", "ed_cancel"]
+
+def montar_teclado_categorias():
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("SELECT id, nome FROM categorias WHERE event_id IS NULL ORDER BY id ASC")
+    cats = cur.fetchall()
+    cur.close()
+    conn.close()
+
+    botoes = []
+    linha = []
+    for cid, cnome in cats:
+        linha.append(InlineKeyboardButton(cnome, callback_data=f"wiz_cat|{cid}"))
+        if len(linha) == 2:
+            botoes.append(linha)
+            linha = []
+    if linha:
+        botoes.append(linha)
+
+    botoes.append([InlineKeyboardButton("➕ Criar nova categoria", callback_data="wiz_new_cat")])
+    botoes.append([InlineKeyboardButton("❌ Cancelar", callback_data="wiz_cancel")])
+    return InlineKeyboardMarkup(botoes)
+
+def montar_teclado_subcategorias(cat_id: int):
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("SELECT id, nome FROM subcategorias WHERE categoria_id = %s ORDER BY id ASC", (cat_id,))
+    subs = cur.fetchall()
+    cur.close()
+    conn.close()
+
+    botoes = []
+    linha = []
+    for sid, snome in subs:
+        linha.append(InlineKeyboardButton(snome, callback_data=f"wiz_sub|{sid}"))
+        if len(linha) == 2:
+            botoes.append(linha)
+            linha = []
+    if linha:
+        botoes.append(linha)
+
+    botoes.append([InlineKeyboardButton("➕ Criar nova subcategoria", callback_data="wiz_new_sub")])
+    botoes.append([InlineKeyboardButton("❌ Cancelar", callback_data="wiz_cancel")])
+    return InlineKeyboardMarkup(botoes)
+
+def montar_teclado_subsubcategorias(sub_id: int, sub_nome: str):
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("SELECT id, nome FROM subsubcategorias WHERE subcategoria_id = %s ORDER BY id ASC", (sub_id,))
+    subsubs = cur.fetchall()
+    cur.close()
+    conn.close()
+
+    botoes = []
+    linha = []
+    for ssid, ssnome in subsubs:
+        linha.append(InlineKeyboardButton(ssnome, callback_data=f"wiz_subsub|{ssid}"))
+        if len(linha) == 2:
+            botoes.append(linha)
+            linha = []
+    if linha:
+        botoes.append(linha)
+
+    botoes.append([InlineKeyboardButton("➕ Criar nova sub-subcategoria (grupo)", callback_data="wiz_new_subsub")])
+    botoes.append([InlineKeyboardButton(f"➡️ Sem grupo (direto em {sub_nome})", callback_data="wiz_no_subsub")])
+    botoes.append([InlineKeyboardButton("❌ Cancelar", callback_data="wiz_cancel")])
+    return InlineKeyboardMarkup(botoes)
+
+def montar_teclado_nomes(context: ContextTypes.DEFAULT_TYPE):
+    cat_id = context.user_data["cat_id"]
+    sub_id = context.user_data.get("sub_id")
+    subsub_id = context.user_data.get("subsub_id")
+
+    conn = get_db()
+    cur = conn.cursor()
+    if sub_id is None:
+        cur.execute("""
+            SELECT MIN(nome), COUNT(*)
+            FROM cartas
+            WHERE categoria_id = %s AND subcategoria_id IS NULL
+            GROUP BY LOWER(nome)
+            ORDER BY MIN(nome) ASC
+        """, (cat_id,))
+    elif subsub_id is None:
+        cur.execute("""
+            SELECT MIN(nome), COUNT(*)
+            FROM cartas
+            WHERE categoria_id = %s AND subcategoria_id = %s AND subsubcategoria_id IS NULL
+            GROUP BY LOWER(nome)
+            ORDER BY MIN(nome) ASC
+        """, (cat_id, sub_id))
+    else:
+        cur.execute("""
+            SELECT MIN(nome), COUNT(*)
+            FROM cartas
+            WHERE categoria_id = %s AND subcategoria_id = %s AND subsubcategoria_id = %s
+            GROUP BY LOWER(nome)
+            ORDER BY MIN(nome) ASC
+        """, (cat_id, sub_id, subsub_id))
+    rows = cur.fetchall()
+    cur.close()
+    conn.close()
+
+    context.user_data["nomes_lista"] = [r[0] for r in rows]
+
+    botoes = []
+    linha = []
+    for idx, (nome_art, qtd_tiers) in enumerate(rows):
+        selo = ("✅" if qtd_tiers >= 5 else f"{qtd_tiers}/5") if categoria_usa_tiers(cat_id) else "tier único"
+        linha.append(InlineKeyboardButton(f"{nome_art} ({selo})", callback_data=f"wiz_nome|{idx}"))
+        if len(linha) == 2:
+            botoes.append(linha)
+            linha = []
+    if linha:
+        botoes.append(linha)
+
+    botoes.append([InlineKeyboardButton("➕ Criar novo nome", callback_data="wiz_new_nome")])
+    if sub_id is not None and subsub_id is None:
+        botoes.append([InlineKeyboardButton("🏷️ Criar sub-subcategoria (grupo)", callback_data="wiz_new_subsub_from_nome")])
+    botoes.append([InlineKeyboardButton("❌ Cancelar", callback_data="wiz_cancel")])
+    return InlineKeyboardMarkup(botoes)
+
+async def _wiz_start_common(update: Update, context: ContextTypes.DEFAULT_TYPE, event_id=None, event_name=None):
+    if not tem_permissao(update.effective_user.id,"molduras_eventos" if event_id is not None else "cartas"):
+        return ConversationHandler.END
+
+    context.user_data.clear()
+    context.user_data["admin_id"] = update.effective_user.id
+    context.user_data["event_id"] = context.user_data.get("event_context_id", event_id)
+    if event_id is not None:
+        context.user_data["event_context_id"] = event_id
+        context.user_data["event_name"] = event_name or "evento"
+
+    texto = "💿 <b>Nova Carta — Passo 1/5</b>\n\nEscolha a <b>categoria</b> ou crie uma nova:"
+    markup = montar_teclado_categorias()
+
+    if update.callback_query:
+        await update.callback_query.answer()
+        await update.callback_query.edit_message_text(texto, reply_markup=markup, parse_mode="HTML")
+    else:
+        await update.effective_message.reply_text(texto, reply_markup=markup, parse_mode="HTML")
+    return ST_CAT
+
+async def wiz_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if context.args:
+        event_key=" ".join(context.args).strip()
+        conn=get_db(); cur=conn.cursor(); cur.execute("SELECT id,nome FROM eventos WHERE LOWER(slug)=LOWER(%s) OR LOWER(nome)=LOWER(%s) ORDER BY id LIMIT 1",(event_key.lower().replace(" ","_"),event_key)); event=cur.fetchone(); cur.close(); conn.close()
+        if event: return await _wiz_start_common(update,context,event[0],event[1])
+    return await _wiz_start_common(update, context)
+
+async def wiz_start_event(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    q=update.callback_query
+    if not q or not tem_permissao(q.from_user.id,"molduras_eventos"):
+        if q: await q.answer("Apenas administradores podem cadastrar cartas de evento.",show_alert=True)
+        return ConversationHandler.END
+    event_id=int(q.data.split("|")[-1]); conn=get_db(); cur=conn.cursor()
+    cur.execute("SELECT nome FROM eventos WHERE id=%s",(event_id,)); row=cur.fetchone(); cur.close(); conn.close()
+    if not row:
+        await q.answer("Evento não encontrado.",show_alert=True); return ConversationHandler.END
+    return await _wiz_start_common(update,context,event_id,row[0])
+
+async def wiz_start_event_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not tem_permissao(update.effective_user.id,"molduras_eventos"): return ConversationHandler.END
+    raw=update.effective_message.text or ""
+    match=re.match(r"(?i)^\s*/addcarta[-_]([\w-]+)(?:@[\w]+)?(?:\s|$)",raw)
+    slug=match.group(1).lower().replace("-","_") if match else " ".join(context.args).strip().lower().replace(" ","_")
+    conn=get_db(); cur=conn.cursor(); cur.execute("SELECT id,nome FROM eventos WHERE LOWER(slug)=LOWER(%s) OR LOWER(nome)=LOWER(%s) ORDER BY id LIMIT 1",(slug,slug)); row=cur.fetchone(); cur.close(); conn.close()
+    if not row:
+        await update.effective_message.reply_text("Não encontrei esse evento. Abra /eventos e use o botão de cadastro de cartas."); return ConversationHandler.END
+    return await _wiz_start_common(update,context,row[0],row[1])
+
+async def wiz_start_add_tier(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    q=update.callback_query
+    if not tem_permissao(q.from_user.id,"cartas"): await q.answer("Você não tem permissão para editar cartas.",show_alert=True); return ConversationHandler.END
+    carta_id=int(q.data.split("|")[-1]); conn=get_db(); cur=conn.cursor()
+    cur.execute("SELECT c.nome,c.categoria_id,cat.nome,c.subcategoria_id,sub.nome,c.subsubcategoria_id,subsub.nome,c.event_id FROM cartas c JOIN categorias cat ON cat.id=c.categoria_id LEFT JOIN subcategorias sub ON sub.id=c.subcategoria_id LEFT JOIN subsubcategorias subsub ON subsub.id=c.subsubcategoria_id WHERE c.id=%s",(carta_id,))
+    row=cur.fetchone(); cur.close(); conn.close()
+    if not row or row[7] is not None:
+        await q.answer("Não é possível adicionar outro tier a essa carta.",show_alert=True); return ConversationHandler.END
+    nome,cat_id,cat_nome,sub_id,sub_nome,subsub_id,subsub_nome,_=row
+    if not categoria_usa_tiers(cat_id):
+        await q.answer("Essa categoria está configurada com tier único.",show_alert=True); return ConversationHandler.END
+    context.user_data.clear(); context.user_data.update({"admin_id":q.from_user.id,"nome_carta":nome,"cat_id":cat_id,"cat_nome":cat_nome,"sub_id":sub_id,"sub_nome":sub_nome,"subsub_id":subsub_id,"subsub_nome":subsub_nome,"event_id":None})
+    await q.answer(); await q.message.reply_text(f"➕ Adicionando outro tier de <b>{esc(nome)}</b>. Envie a foto/GIF e depois escolha o tier livre.",parse_mode="HTML")
+    return ST_MIDIA
+
+async def wiz_escolher_cat(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    if query.from_user.id != context.user_data.get("admin_id"):
+        await query.answer("Esse menu pertence a outro admin.", show_alert=True)
+        return ST_CAT
+
+    await query.answer()
+    if query.data == "wiz_new_cat":
+        await query.edit_message_text("✏️ Digite o <b>nome da nova categoria</b>:", parse_mode="HTML")
+        return ST_NEW_CAT
+
+    cat_id = int(query.data.split("|")[1])
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("SELECT nome, event_id FROM categorias WHERE id = %s", (cat_id,))
+    cat_nome, event_id = cur.fetchone()
+    if event_id is not None:
+        cur.close(); conn.close()
+        await query.answer("Selecione uma categoria normal do catálogo.",show_alert=True)
+        return ST_CAT
+    cur.execute("SELECT COUNT(*) FROM subcategorias WHERE categoria_id = %s", (cat_id,))
+    tem_subs = cur.fetchone()[0] > 0
+    cur.close()
+    conn.close()
+
+    context.user_data["cat_id"] = cat_id
+    context.user_data["cat_nome"] = cat_nome
+    context.user_data["event_id"] = context.user_data.get("event_context_id", event_id)
+    context.user_data["sub_id"] = None
+    context.user_data["sub_nome"] = None
+    context.user_data["subsub_id"] = None
+    context.user_data["subsub_nome"] = None
+
+    if tem_subs:
+        await query.edit_message_text(
+            f"📂 <b>Categoria:</b> {esc(cat_nome)}\n\n"
+            f"<b>Passo 2/5</b> — Escolha a <b>subcategoria</b> ou crie uma nova:",
+            reply_markup=montar_teclado_subcategorias(cat_id),
+            parse_mode="HTML"
+        )
+        return ST_SUB
+
+    await query.edit_message_text(
+        f"📂 <b>Categoria:</b> {esc(cat_nome)}\n\n"
+        f"<b>Passo 3/5</b> — Selecione um nome já cadastrado ou clique em <b>Criar novo nome</b>:",
+        reply_markup=montar_teclado_nomes(context),
+        parse_mode="HTML"
+    )
+    return ST_NOME
+
+async def wiz_receber_nova_cat(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if update.effective_user.id != context.user_data.get("admin_id"):
+        return ST_NEW_CAT
+
+    nome_cat = update.message.text.strip()
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("SELECT id, nome FROM categorias WHERE LOWER(nome) = LOWER(%s)", (nome_cat,))
+    existente = cur.fetchone()
+    if existente:
+        cat_id, cat_oficial = existente
+    else:
+        cur.execute("INSERT INTO categorias (nome) VALUES (%s) RETURNING id", (nome_cat,))
+        cat_id = cur.fetchone()[0]
+        cat_oficial = nome_cat
+        conn.commit()
+    cur.close()
+    conn.close()
+
+    context.user_data["cat_id"] = cat_id
+    context.user_data["cat_nome"] = cat_oficial
+    context.user_data["sub_id"] = None
+    context.user_data["sub_nome"] = None
+    context.user_data["subsub_id"] = None
+    context.user_data["subsub_nome"] = None
+
+    botoes = [
+        [InlineKeyboardButton("➕ Criar subcategoria", callback_data="wiz_sub_sim")],
+        [InlineKeyboardButton("➡️ Sem subcategoria (ir para nomes)", callback_data="wiz_sub_nao")],
+        [InlineKeyboardButton("❌ Cancelar", callback_data="wiz_cancel")],
+    ]
+    await update.message.reply_text(
+        f"✅ Categoria <b>{esc(cat_oficial)}</b> pronta!\n\nEssa categoria vai ter subcategorias?",
+        reply_markup=InlineKeyboardMarkup(botoes),
+        parse_mode="HTML"
+    )
+    return ST_ASK_SUB_CHOICE
+
+async def wiz_decidir_sub(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    if query.from_user.id != context.user_data.get("admin_id"):
+        await query.answer("Esse menu pertence a outro admin.", show_alert=True)
+        return ST_ASK_SUB_CHOICE
+
+    await query.answer()
+    if query.data == "wiz_sub_sim":
+        await query.edit_message_text("✏️ Digite o <b>nome da nova subcategoria</b>:", parse_mode="HTML")
+        return ST_NEW_SUB
+
+    await query.edit_message_text(
+        f"📂 <b>Categoria:</b> {esc(context.user_data['cat_nome'])}\n\n"
+        f"<b>Passo 3/5</b> — Selecione um nome ou clique em <b>Criar novo nome</b>:",
+        reply_markup=montar_teclado_nomes(context),
+        parse_mode="HTML"
+    )
+    return ST_NOME
+
+async def wiz_escolher_sub(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    if query.from_user.id != context.user_data.get("admin_id"):
+        await query.answer("Esse menu pertence a outro admin.", show_alert=True)
+        return ST_SUB
+
+    await query.answer()
+    if query.data == "wiz_new_sub":
+        await query.edit_message_text("✏️ Digite o <b>nome da nova subcategoria</b>:", parse_mode="HTML")
+        return ST_NEW_SUB
+
+    sub_id = int(query.data.split("|")[1])
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("SELECT nome FROM subcategorias WHERE id = %s", (sub_id,))
+    sub_nome = cur.fetchone()[0]
+    cur.execute("SELECT COUNT(*) FROM subsubcategorias WHERE subcategoria_id = %s", (sub_id,))
+    tem_subsubs = cur.fetchone()[0] > 0
+    cur.close()
+    conn.close()
+
+    context.user_data["sub_id"] = sub_id
+    context.user_data["sub_nome"] = sub_nome
+    context.user_data["subsub_id"] = None
+    context.user_data["subsub_nome"] = None
+
+    if tem_subsubs:
+        await query.edit_message_text(
+            f"📂 <b>{esc(context.user_data['cat_nome'])} • {esc(sub_nome)}</b>\n\n"
+            f"Escolha a <b>sub-subcategoria (grupo)</b> ou crie uma nova:",
+            reply_markup=montar_teclado_subsubcategorias(sub_id, sub_nome),
+            parse_mode="HTML"
+        )
+        return ST_SUBSUB
+
+    await query.edit_message_text(
+        f"📂 <b>{esc(context.user_data['cat_nome'])} • {esc(sub_nome)}</b>\n\n"
+        f"<b>Passo 3/5</b> — Selecione um artista/nome ou clique em <b>Criar novo nome</b>:",
+        reply_markup=montar_teclado_nomes(context),
+        parse_mode="HTML"
+    )
+    return ST_NOME
+
+async def wiz_receber_nova_sub(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if update.effective_user.id != context.user_data.get("admin_id"):
+        return ST_NEW_SUB
+
+    sub_nome = update.message.text.strip()
+    cat_id = context.user_data["cat_id"]
+
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute(
+        "SELECT id, nome FROM subcategorias WHERE categoria_id = %s AND LOWER(nome) = LOWER(%s)",
+        (cat_id, sub_nome)
+    )
+    existente = cur.fetchone()
+    if existente:
+        sub_id, sub_oficial = existente
+    else:
+        cur.execute(
+            "INSERT INTO subcategorias (categoria_id, nome) VALUES (%s, %s) RETURNING id",
+            (cat_id, sub_nome)
+        )
+        sub_id = cur.fetchone()[0]
+        sub_oficial = sub_nome
+        conn.commit()
+    cur.close()
+    conn.close()
+
+    context.user_data["sub_id"] = sub_id
+    context.user_data["sub_nome"] = sub_oficial
+    context.user_data["subsub_id"] = None
+    context.user_data["subsub_nome"] = None
+
+    botoes = [
+        [InlineKeyboardButton("➕ Criar sub-subcategoria (grupo)", callback_data="wiz_subsub_sim")],
+        [InlineKeyboardButton("➡️ Sem grupo (ir para nomes)", callback_data="wiz_subsub_nao")],
+        [InlineKeyboardButton("❌ Cancelar", callback_data="wiz_cancel")],
+    ]
+    await update.message.reply_text(
+        f"✅ Subcategoria <b>{esc(sub_oficial)}</b> pronta!\n\nEssa subcategoria vai ter sub-subcategorias (grupos)?",
+        reply_markup=InlineKeyboardMarkup(botoes),
+        parse_mode="HTML"
+    )
+    return ST_ASK_SUBSUB_CHOICE
+
+async def wiz_decidir_subsub(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    if query.from_user.id != context.user_data.get("admin_id"):
+        await query.answer("Esse menu pertence a outro admin.", show_alert=True)
+        return ST_ASK_SUBSUB_CHOICE
+
+    await query.answer()
+    if query.data == "wiz_subsub_sim":
+        await query.edit_message_text("✏️ Digite o <b>nome da nova sub-subcategoria (grupo)</b>:", parse_mode="HTML")
+        return ST_NEW_SUBSUB
+
+    await query.edit_message_text(
+        f"📂 <b>{esc(context.user_data['cat_nome'])} • {esc(context.user_data['sub_nome'])}</b>\n\n"
+        f"<b>Passo 3/5</b> — Selecione um nome ou clique em <b>Criar novo nome</b>:",
+        reply_markup=montar_teclado_nomes(context),
+        parse_mode="HTML"
+    )
+    return ST_NOME
+
+async def wiz_escolher_subsub(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    if query.from_user.id != context.user_data.get("admin_id"):
+        await query.answer("Esse menu pertence a outro admin.", show_alert=True)
+        return ST_SUBSUB
+
+    await query.answer()
+    if query.data == "wiz_new_subsub":
+        await query.edit_message_text("✏️ Digite o <b>nome da nova sub-subcategoria (grupo)</b>:", parse_mode="HTML")
+        return ST_NEW_SUBSUB
+
+    if query.data == "wiz_no_subsub":
+        context.user_data["subsub_id"] = None
+        context.user_data["subsub_nome"] = None
+        await query.edit_message_text(
+            f"📂 <b>{esc(context.user_data['cat_nome'])} • {esc(context.user_data['sub_nome'])}</b>\n\n"
+            f"<b>Passo 3/5</b> — Selecione um artista/nome ou clique em <b>Criar novo nome</b>:",
+            reply_markup=montar_teclado_nomes(context),
+            parse_mode="HTML"
+        )
+        return ST_NOME
+
+    subsub_id = int(query.data.split("|")[1])
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("SELECT nome FROM subsubcategorias WHERE id = %s", (subsub_id,))
+    subsub_nome = cur.fetchone()[0]
+    cur.close()
+    conn.close()
+
+    context.user_data["subsub_id"] = subsub_id
+    context.user_data["subsub_nome"] = subsub_nome
+
+    await query.edit_message_text(
+        f"📂 <b>{esc(context.user_data['cat_nome'])} • {esc(context.user_data['sub_nome'])} • {esc(subsub_nome)}</b>\n\n"
+        f"<b>Passo 3/5</b> — Selecione um integrante/artista ou clique em <b>Criar novo nome</b>:",
+        reply_markup=montar_teclado_nomes(context),
+        parse_mode="HTML"
+    )
+    return ST_NOME
+
+async def wiz_receber_nova_subsub(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if update.effective_user.id != context.user_data.get("admin_id"):
+        return ST_NEW_SUBSUB
+
+    subsub_nome = update.message.text.strip()
+    sub_id = context.user_data["sub_id"]
+
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute(
+        "SELECT id, nome FROM subsubcategorias WHERE subcategoria_id = %s AND LOWER(nome) = LOWER(%s)",
+        (sub_id, subsub_nome)
+    )
+    existente = cur.fetchone()
+    if existente:
+        subsub_id, subsub_oficial = existente
+    else:
+        cur.execute(
+            "INSERT INTO subsubcategorias (subcategoria_id, nome) VALUES (%s, %s) RETURNING id",
+            (sub_id, subsub_nome)
+        )
+        subsub_id = cur.fetchone()[0]
+        subsub_oficial = subsub_nome
+        conn.commit()
+    cur.close()
+    conn.close()
+
+    context.user_data["subsub_id"] = subsub_id
+    context.user_data["subsub_nome"] = subsub_oficial
+
+    await update.message.reply_text(
+        f"✅ Sub-subcategoria <b>{esc(subsub_oficial)}</b> pronta!\n\n"
+        f"<b>Passo 3/5</b> — Selecione um nome ou clique em <b>Criar novo nome</b>:",
+        reply_markup=montar_teclado_nomes(context),
+        parse_mode="HTML"
+    )
+    return ST_NOME
+
+async def wiz_escolher_nome(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    if query.from_user.id != context.user_data.get("admin_id"):
+        await query.answer("Esse menu pertence a outro admin.", show_alert=True)
+        return ST_NOME
+
+    if query.data == "wiz_new_subsub_from_nome":
+        await query.answer()
+        await query.edit_message_text("✏️ Digite o <b>nome da nova sub-subcategoria (grupo)</b>:", parse_mode="HTML")
+        return ST_NEW_SUBSUB
+
+    if query.data == "wiz_new_nome":
+        await query.answer()
+        await query.edit_message_text("✏️ Digite o <b>nome do novo artista / integrante / personagem</b>:", parse_mode="HTML")
+        return ST_NEW_NOME
+
+    idx = int(query.data.split("|")[1])
+    nomes_lista = context.user_data.get("nomes_lista", [])
+    if idx >= len(nomes_lista):
+        await query.answer("Lista expirada, tente novamente.", show_alert=True)
+        return ST_NOME
+
+    nome_escolhido = nomes_lista[idx]
+
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("""
+        SELECT COUNT(*) FROM cartas
+        WHERE LOWER(nome) = LOWER(%s) AND event_id IS NOT DISTINCT FROM %s AND categoria_id = %s
+          AND subcategoria_id IS NOT DISTINCT FROM %s
+          AND subsubcategoria_id IS NOT DISTINCT FROM %s
+    """, (nome_escolhido, context.user_data.get("event_id"), context.user_data["cat_id"], context.user_data.get("sub_id"), context.user_data.get("subsub_id")))
+    total_tiers = cur.fetchone()[0]
+    modo_tiers = categoria_usa_tiers(context.user_data["cat_id"])
+    cur.close()
+    conn.close()
+
+    if (modo_tiers and total_tiers >= 5) or (not modo_tiers and total_tiers >= 1):
+        msg = "já está completo (5/5 tiers)!" if modo_tiers else "já tem sua carta única cadastrada nessa categoria!"
+        await query.answer(f"{nome_escolhido} {msg}", show_alert=True)
+        return ST_NOME
+
+    await query.answer()
+    context.user_data["nome_carta"] = nome_escolhido
+    await query.edit_message_text(
+        f"🎧 <b>Nome selecionado:</b> {esc(nome_escolhido)}\n\n"
+        f"<b>Passo 4/5</b> — Envie agora a <b>foto</b> (ou GIF) da carta:\n"
+        f"<i>(Fotos são padronizadas automaticamente em {LARGURA_CARTA}×{ALTURA_CARTA})</i>",
+        parse_mode="HTML"
+    )
+    return ST_MIDIA
+
+async def wiz_receber_novo_nome(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if update.effective_user.id != context.user_data.get("admin_id"):
+        return ST_NEW_NOME
+
+    novo_nome = update.message.text.strip()
+
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("SELECT nome FROM cartas WHERE LOWER(nome)=LOWER(%s) AND categoria_id=%s AND subcategoria_id IS NOT DISTINCT FROM %s AND subsubcategoria_id IS NOT DISTINCT FROM %s AND event_id IS NOT DISTINCT FROM %s LIMIT 1", (novo_nome,context.user_data["cat_id"],context.user_data.get("sub_id"),context.user_data.get("subsub_id"),context.user_data.get("event_id")))
+    ja_existe = cur.fetchone()
+    cur.close()
+    conn.close()
+
+    if ja_existe:
+        await update.message.reply_text(
+            f"⚠️ <b>{esc(ja_existe[0])}</b> já está cadastrado!\n"
+            f"Não é possível criar duplicado — selecione ele na lista ou digite um nome diferente:",
+            reply_markup=montar_teclado_nomes(context),
+            parse_mode="HTML"
+        )
+        return ST_NOME
+
+    context.user_data["nome_carta"] = novo_nome
+    await update.message.reply_text(
+        f"🎧 <b>Novo nome:</b> {esc(novo_nome)}\n\n"
+        f"<b>Passo 4/5</b> — Envie agora a <b>foto</b> (ou GIF) da carta:\n"
+        f"<i>(Fotos são padronizadas automaticamente em {LARGURA_CARTA}×{ALTURA_CARTA})</i>",
+        parse_mode="HTML"
+    )
+    return ST_MIDIA
+
+async def wiz_receber_midia(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if update.effective_user.id != context.user_data.get("admin_id"):
+        return ST_MIDIA
+
+    msg = update.message
+    if msg.animation:
+        context.user_data["raw_file_id"] = msg.animation.file_id
+        context.user_data["media_type"] = "animation"
+    elif msg.photo:
+        context.user_data["raw_file_id"] = msg.photo[-1].file_id
+        context.user_data["media_type"] = "photo"
+    elif msg.document and msg.document.mime_type and msg.document.mime_type.startswith("image/"):
+        context.user_data["raw_file_id"] = msg.document.file_id
+        context.user_data["media_type"] = "photo"
+    else:
+        await msg.reply_text("⚠️ Envie uma <b>foto</b> ou <b>GIF</b> válido.", parse_mode="HTML")
+        return ST_MIDIA
+
+    if context.user_data.get("event_id"):
+        conn=get_db(); cur=conn.cursor()
+        cur.execute("SELECT id FROM cartas WHERE LOWER(nome)=LOWER(%s) AND event_id=%s AND categoria_id=%s AND subcategoria_id IS NOT DISTINCT FROM %s AND subsubcategoria_id IS NOT DISTINCT FROM %s LIMIT 1",(context.user_data.get("nome_carta"),context.user_data["event_id"],context.user_data["cat_id"],context.user_data.get("sub_id"),context.user_data.get("subsub_id")))
+        duplicate=cur.fetchone(); cur.close(); conn.close()
+        if duplicate:
+            await msg.reply_text(f"⚠️ Já existe uma carta <b>{esc(context.user_data.get('nome_carta'))}</b> nessa categoria do evento (#{duplicate[0]}).",parse_mode="HTML")
+            return ST_MIDIA
+        await msg.reply_text(
+            "🎉 Carta de evento: ela não usa tiers normais. Confirme o cadastro:",
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("✅ Cadastrar carta do evento", callback_data="wiz_tier|1")], [InlineKeyboardButton("🔙 Voltar ao Studio", callback_data="wiz_cancel")]]),
+        )
+        return ST_TIER
+
+    nome_carta = context.user_data["nome_carta"]
+    conn = get_db()
+    cur = conn.cursor()
+    cat_id = context.user_data["cat_id"]
+    cur.execute("SELECT tier FROM cartas WHERE LOWER(nome) = LOWER(%s) AND event_id IS NULL AND categoria_id = %s AND subcategoria_id IS NOT DISTINCT FROM %s AND subsubcategoria_id IS NOT DISTINCT FROM %s", (nome_carta, cat_id, context.user_data.get("sub_id"), context.user_data.get("subsub_id")))
+    ocupados = {r[0] for r in cur.fetchall()}
+    cur.close()
+    conn.close()
+
+    botoes = []
+    tiers_disponiveis = range(1, 7) if categoria_usa_tiers(cat_id) else range(1, 2)
+    for t in tiers_disponiveis:
+        t_cfg = TIERS_CONFIG[t]
+        em_btn = texto_limpo_botao(obter_emoji_tier(t))
+        if t in ocupados:
+            botoes.append([InlineKeyboardButton(f"⛔ {t_cfg['nome']} (Já existe)", callback_data=f"wiz_tier_lock|{t}")])
+        else:
+            botoes.append([InlineKeyboardButton(f"{em_btn} {t_cfg['nome']}", callback_data=f"wiz_tier|{t}")])
+    botoes.append([InlineKeyboardButton("❌ Cancelar", callback_data="wiz_cancel")])
+
+    await msg.reply_text(
+        f"<b>Passo 5/5</b> — Escolha o <b>Tier</b> para <b>{esc(nome_carta)}</b>:",
+        reply_markup=InlineKeyboardMarkup(botoes),
+        parse_mode="HTML"
+    )
+    return ST_TIER
+
+async def wiz_escolher_tier(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    if query.from_user.id != context.user_data.get("admin_id"):
+        await query.answer("Esse menu pertence a outro admin.", show_alert=True)
+        return ST_TIER
+
+    if query.data.startswith("wiz_tier_lock"):
+        await query.answer("Esse Tier já está cadastrado para esse nome! Escolha um tier livre.", show_alert=True)
+        return ST_TIER
+
+    tier = int(query.data.split("|")[1])
+    nome_carta = context.user_data["nome_carta"]
+    cat_id = context.user_data["cat_id"]
+    event_id = context.user_data.get("event_id")
+    if event_id:
+        tier = 1
+    if not categoria_usa_tiers(cat_id) and tier != 1:
+        await query.answer("Essa categoria usa tier único.", show_alert=True)
+        return ST_TIER
+    cat_nome = context.user_data["cat_nome"]
+    sub_id = context.user_data.get("sub_id")
+    sub_nome = context.user_data.get("sub_nome")
+    subsub_id = context.user_data.get("subsub_id")
+    subsub_nome = context.user_data.get("subsub_nome")
+    raw_file_id = context.user_data["raw_file_id"]
+    media_type = context.user_data["media_type"]
+
+    await query.answer("Gerando carta...")
+    await query.edit_message_text("⏳ Padronizando carta e finalizando cadastro...")
+
+    if media_type == "photo":
+        tg_file = await context.bot.get_file(raw_file_id)
+        buf_in = io.BytesIO()
+        await tg_file.download_to_memory(buf_in)
+        if event_id:
+            conn_frame = get_db(); cur_frame = conn_frame.cursor()
+            cur_frame.execute("SELECT moldura_png FROM eventos WHERE id=%s", (event_id,)); moldura_evento = cur_frame.fetchone()
+            cur_frame.close(); conn_frame.close()
+            buf_out = await asyncio.to_thread(_compor_imagem_com_moldura, buf_in.getvalue(), moldura_evento[0] if moldura_evento else None)
+        else:
+            buf_out = await asyncio.to_thread(processar_imagem_carta, buf_in.getvalue(), tier)
+
+        sent_msg = await query.message.reply_photo(
+            photo=buf_out,
+            caption=f"🖼️ <i>Prévia final ({LARGURA_CARTA}×{ALTURA_CARTA})</i>",
+            parse_mode="HTML"
+        )
+        final_file_id = sent_msg.photo[-1].file_id
+    else:
+        final_file_id = raw_file_id
+
+    peso = TIERS_CONFIG[tier]["peso"]
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("""
+        INSERT INTO cartas (nome, categoria_id, subcategoria_id, subsubcategoria_id, tier, peso_drop, file_id, media_type, original_file_id, event_id)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id
+    """, (nome_carta, cat_id, sub_id, subsub_id, tier, peso, final_file_id, media_type, raw_file_id, event_id))
+    nova_id = cur.fetchone()[0]
+    conn.commit()
+    cur.close()
+    conn.close()
+
+    t_cfg = TIERS_CONFIG[tier]
+    t_em = obter_emoji_tier(tier)
+    cat_codigo, local_str = formatar_local_carta(cat_id, cat_nome, sub_id, sub_nome, subsub_id, subsub_nome)
+    botoes_final = []
+    if not event_id:
+        botoes_final.append([InlineKeyboardButton("➕ Adicionar outro tier deste personagem", callback_data=f"studio_go|addtier|{nova_id}")])
+    botoes_final.extend([
+        [InlineKeyboardButton("➕ Cadastrar outra carta", callback_data="studio_go|addcarta")],
+        [InlineKeyboardButton("🛠️ Voltar ao Studio", callback_data="studio_menu")],
+    ])
+    await query.message.reply_text(
+        f"✅ <b>Carta cadastrada com sucesso!</b>\n\n" +
+        (f"🎉 <b>{nova_id}. {esc(nome_carta)}</b> • carta de evento\n" if event_id else f"{t_em} <b>{nova_id}. {esc(nome_carta)}.</b> <i>[{t_cfg['curto']}]</i>\n") +
+        f"💿 <b>{cat_codigo}. {local_str}</b>",
+        reply_markup=InlineKeyboardMarkup(botoes_final),
+        parse_mode="HTML"
+    )
+    context.user_data.clear()
+    return ConversationHandler.END
+
+async def wiz_cancel(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    teclado = InlineKeyboardMarkup([
+        [InlineKeyboardButton("➕ Nova carta", callback_data="studio_go|addcarta"), InlineKeyboardButton("🛠️ Painel Studio", callback_data="studio_menu")],
+        [InlineKeyboardButton("✏️ Editar cartas", callback_data="studio_go|editcarta"), InlineKeyboardButton("📂 Categorias", callback_data="studio_go|categorias")],
+    ])
+    if update.callback_query:
+        await update.callback_query.answer("Cancelado.")
+        await update.callback_query.edit_message_text("Cadastro cancelado. O que deseja fazer agora?", reply_markup=teclado)
+    else:
+        await update.message.reply_text("Cadastro cancelado. O que deseja fazer agora?", reply_markup=teclado)
+    context.user_data.clear()
+    return ConversationHandler.END
+
+# ==========================================
+# ASSISTENTE INTERATIVO /editcarta (COM PAGINAÇÃO & 3 NÍVEIS)
+# ==========================================
+def _carregar_carta_dict(carta_id: int) -> dict | None:
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("""
+        SELECT c.id, c.nome, c.categoria_id, cat.nome, c.subcategoria_id, sub.nome,
+               c.subsubcategoria_id, subsub.nome, c.tier, c.file_id, c.media_type
+        FROM cartas c
+        JOIN categorias cat ON c.categoria_id = cat.id
+        LEFT JOIN subcategorias sub ON c.subcategoria_id = sub.id
+        LEFT JOIN subsubcategorias subsub ON c.subsubcategoria_id = subsub.id
+        WHERE c.id = %s
+    """, (carta_id,))
+    row = cur.fetchone()
+    cur.close()
+    conn.close()
+    if not row:
+        return None
+    return {
+        "id": row[0],
+        "nome": row[1],
+        "cat_id": row[2],
+        "cat_nome": row[3],
+        "sub_id": row[4],
+        "sub_nome": row[5],
+        "subsub_id": row[6],
+        "subsub_nome": row[7],
+        "tier": row[8],
+        "file_id": row[9],
+        "media_type": row[10],
+    }
+
+def _montar_lista_selecao_edicao(page: int = 0) -> tuple[str, InlineKeyboardMarkup]:
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("SELECT COUNT(*) FROM cartas")
+    total = cur.fetchone()[0]
+
+    total_paginas = max(1, (total + ED_PAGE_SIZE - 1) // ED_PAGE_SIZE)
+    page = max(0, min(page, total_paginas - 1))
+    offset = page * ED_PAGE_SIZE
+
+    cur.execute(
+        "SELECT id, nome, tier FROM cartas ORDER BY id DESC LIMIT %s OFFSET %s",
+        (ED_PAGE_SIZE, offset)
+    )
+    cartas_pag = cur.fetchall()
+    cur.close()
+    conn.close()
+
+    botoes = []
+    linha = []
+    for cid, cnome, ctier in cartas_pag:
+        emoji = texto_limpo_botao(obter_emoji_tier(ctier))
+        linha.append(InlineKeyboardButton(f"#{cid} {cnome} {emoji}", callback_data=f"ed_pick|{cid}"))
+        if len(linha) == 2:
+            botoes.append(linha)
+            linha = []
+    if linha:
+        botoes.append(linha)
+
+    if total_paginas > 1:
+        nav = []
+        if page > 0:
+            nav.append(InlineKeyboardButton("⬅️ Anterior", callback_data=f"ed_page|{page - 1}"))
+        nav.append(InlineKeyboardButton(f"📄 {page + 1}/{total_paginas}", callback_data="ed_noop"))
+        if page + 1 < total_paginas:
+            nav.append(InlineKeyboardButton("Próxima ➡️", callback_data=f"ed_page|{page + 1}"))
+        botoes.append(nav)
+
+    botoes.append([InlineKeyboardButton("🔍 Pesquisar carta por nome", callback_data="ed_search")])
+    botoes.append([InlineKeyboardButton("🛠️ Voltar ao Studio", callback_data="studio_menu")])
+
+    texto = (
+        f"🛠️ <b>Editar Carta</b> <i>(Página {page + 1}/{total_paginas} • {total} cartas)</i>\n\n"
+        f"Escolha uma carta nos botões ou digite o <b>ID da carta</b>:"
+    )
+    return texto, InlineKeyboardMarkup(botoes)
+
+def _montar_resultados_edicao(busca: str, page: int = 0):
+    por_pagina = 10
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("SELECT COUNT(*) FROM cartas WHERE nome ILIKE %s", (f"%{busca}%",))
+    total = cur.fetchone()[0]
+    paginas = max(1, (total + por_pagina - 1) // por_pagina)
+    page = max(0, min(page, paginas - 1))
+    cur.execute("SELECT id, nome, tier FROM cartas WHERE nome ILIKE %s ORDER BY nome, tier, id LIMIT %s OFFSET %s", (f"%{busca}%", por_pagina, page * por_pagina))
+    cartas = cur.fetchall()
+    cur.close()
+    conn.close()
+    botoes = []
+    linha = []
+    for cid, nome, tier in cartas:
+        linha.append(InlineKeyboardButton(f"#{cid} {nome[:28]} T{tier}", callback_data=f"ed_pick|{cid}"))
+        if len(linha) == 2:
+            botoes.append(linha)
+            linha = []
+    if linha:
+        botoes.append(linha)
+    if paginas > 1:
+        nav = []
+        if page > 0:
+            nav.append(InlineKeyboardButton("⬅️", callback_data=f"ed_searchpage|{page - 1}"))
+        nav.append(InlineKeyboardButton(f"{page + 1}/{paginas}", callback_data="ed_noop"))
+        if page + 1 < paginas:
+            nav.append(InlineKeyboardButton("➡️", callback_data=f"ed_searchpage|{page + 1}"))
+        botoes.append(nav)
+    botoes.append([InlineKeyboardButton("🔍 Nova pesquisa", callback_data="ed_search"), InlineKeyboardButton("🔙 Lista completa", callback_data="ed_back_list")])
+    return f"Cartas encontradas para <b>{esc(busca)}</b> ({total}):", InlineKeyboardMarkup(botoes)
+
+def _montar_menu_edicao(d: dict) -> tuple[str, InlineKeyboardMarkup]:
+    t_cfg = TIERS_CONFIG[d["tier"]]
+    t_em = obter_emoji_tier(d["tier"])
+    cat_codigo, local_str = formatar_local_carta(
+        d["cat_id"], d["cat_nome"], d["sub_id"], d["sub_nome"], d.get("subsub_id"), d.get("subsub_nome")
+    )
+    midia_label = "GIF" if d["media_type"] == "animation" else f"Foto ({LARGURA_CARTA}×{ALTURA_CARTA})"
+
+    texto = (
+        f"🛠️ <b>Editando Carta #{d['id']}</b>\n\n"
+        f"{t_em} <b>Nome:</b> {esc(d['nome'])}\n"
+        f"💿 <b>Categoria:</b> {cat_codigo}. {local_str}\n"
+        f"💎 <b>Tier:</b> {t_cfg['nome']}\n"
+        f"🖼️ <b>Mídia:</b> {midia_label}\n\n"
+        f"Escolha o que deseja alterar:"
+    )
+
+    botoes = [
+        [InlineKeyboardButton("🏷️ Editar tags", callback_data="ed_tags")],
+        [
+            InlineKeyboardButton("✏️ Nome", callback_data="ed_op|nome"),
+            InlineKeyboardButton("📂 Categoria/Sub", callback_data="ed_op|cat"),
+        ],
+        [
+            InlineKeyboardButton("🖼️ Foto / GIF", callback_data="ed_op|midia"),
+            InlineKeyboardButton("💎 Tier", callback_data="ed_op|tier"),
+        ],
+        [
+            InlineKeyboardButton("✅ Salvar alterações", callback_data="ed_salvar"),
+            InlineKeyboardButton("🔙 Lista de Cartas", callback_data="ed_back_list"),
+        ],
+        [InlineKeyboardButton("🗑️ Excluir esta carta", callback_data="ed_delete")],
+        [InlineKeyboardButton("🛠️ Voltar ao Studio", callback_data="studio_menu")],
+        [
+            InlineKeyboardButton("❌ Cancelar", callback_data="ed_cancel"),
+        ],
+    ]
+    return texto, InlineKeyboardMarkup(botoes)
+
+async def ed_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not tem_permissao(update.effective_user.id,"cartas"):
+        return ConversationHandler.END
+
+    context.user_data.clear()
+    context.user_data["admin_id"] = update.effective_user.id
+    context.user_data["ed_page"] = 0
+
+    if not update.callback_query and context.args:
+        alvo_raw = context.args[0].replace("#", "").strip()
+        if alvo_raw.isdigit():
+            d = _carregar_carta_dict(int(alvo_raw))
+            if not d:
+                await update.effective_message.reply_text("Carta não encontrada com esse ID.")
+                return ConversationHandler.END
+            context.user_data["ed_carta"] = d
+            texto, markup = _montar_menu_edicao(d)
+            await update.effective_message.reply_text(texto, reply_markup=markup, parse_mode="HTML")
+            return ED_MENU
+
+    texto, markup = _montar_lista_selecao_edicao(0)
+    if update.callback_query:
+        await update.callback_query.answer()
+        await update.callback_query.edit_message_text(texto, reply_markup=markup, parse_mode="HTML")
+    else:
+        await update.effective_message.reply_text(texto, reply_markup=markup, parse_mode="HTML")
+    return ED_MENU
+
+async def ed_receber_id_texto(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if update.effective_user.id != context.user_data.get("admin_id"):
+        return ED_MENU
+
+    if context.user_data.pop("ed_waiting_tags", False):
+        d=context.user_data.get("ed_carta")
+        if not d: return ED_MENU
+        values=[]
+        for item in update.message.text.split(","):
+            name=item.strip().lstrip("#")[:24]
+            if name and name.lower() not in {v.lower() for v in values}: values.append(name)
+        if len(values)>3:
+            context.user_data["ed_waiting_tags"]=True
+            await update.message.reply_text("Cada carta pode ter até 3 tags. Envie no máximo três, separadas por vírgula:")
+            return ED_MENU
+        conn=get_db(); cur=conn.cursor()
+        cur.execute("DELETE FROM carta_tags WHERE carta_id=%s",(d["id"],))
+        for value in values:
+            cur.execute("SELECT id FROM tags WHERE LOWER(nome)=LOWER(%s)",(value,)); row=cur.fetchone()
+            if row: tid=row[0]
+            else:
+                cur.execute("INSERT INTO tags(nome) VALUES(%s) RETURNING id",(value,)); tid=cur.fetchone()[0]
+            cur.execute("INSERT INTO carta_tags(carta_id,tag_id) VALUES(%s,%s) ON CONFLICT DO NOTHING",(d["id"],tid))
+        conn.commit(); cur.close(); conn.close()
+        texto,markup=_montar_menu_edicao(d)
+        await update.message.reply_text("Tags atualizadas.\n\n"+texto,reply_markup=markup,parse_mode="HTML")
+        return ED_MENU
+
+    alvo_raw = update.message.text.replace("#", "").strip()
+    if not alvo_raw.isdigit():
+        busca = alvo_raw.strip()
+        if not busca:
+            await update.message.reply_text("Digite o nome da carta que deseja localizar.")
+            return ED_MENU
+        context.user_data["ed_search_query"] = busca
+        texto, markup = _montar_resultados_edicao(busca)
+        await update.message.reply_text(texto, reply_markup=markup, parse_mode="HTML")
+        return ED_MENU
+
+    d = _carregar_carta_dict(int(alvo_raw))
+    if not d:
+        await update.message.reply_text("⚠️ Carta não encontrada. Tente outro ID:")
+        return ED_MENU
+
+    context.user_data["ed_carta"] = d
+    texto, markup = _montar_menu_edicao(d)
+    await update.message.reply_text(texto, reply_markup=markup, parse_mode="HTML")
+    return ED_MENU
+
+async def ed_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    if query.from_user.id != context.user_data.get("admin_id"):
+        await query.answer("Esse menu pertence a outro admin.", show_alert=True)
+        return ED_MENU
+
+    if query.data == "ed_noop":
+        await query.answer()
+        return ED_MENU
+
+    if query.data == "ed_tags":
+        d=context.user_data.get("ed_carta")
+        if not d:
+            await query.answer("Escolha uma carta primeiro.",show_alert=True); return ED_MENU
+        conn=get_db(); cur=conn.cursor(); cur.execute("SELECT t.nome FROM tags t JOIN carta_tags ct ON ct.tag_id=t.id WHERE ct.carta_id=%s ORDER BY t.nome",(d["id"],)); current=", ".join(x[0] for x in cur.fetchall()); cur.close(); conn.close()
+        context.user_data["ed_waiting_tags"]=True
+        await query.answer(); await query.edit_message_text(f"Tags atuais: {esc(current) if current else 'nenhuma'}\nEnvie até 3 tags separadas por vírgula (até 24 caracteres cada). Envie uma mensagem vazia para remover todas:")
+        return ED_MENU
+
+    if query.data == "studio_menu":
+        teclado = InlineKeyboardMarkup([
+            [InlineKeyboardButton("➕ Nova carta", callback_data="studio_go|addcarta"), InlineKeyboardButton("✏️ Editar cartas", callback_data="studio_go|editcarta")],
+            [InlineKeyboardButton("📂 Categorias & grupos", callback_data="studio_go|categorias"), InlineKeyboardButton("📝 Textos públicos", callback_data="studio_go|textos")],
+            [InlineKeyboardButton("📚 Catálogo", callback_data="studio_go|catalogo"), InlineKeyboardButton("📦 Mover artista", callback_data="studio_go|moverartista")],
+        ])
+        await query.answer()
+        await query.edit_message_text("🛠️ <b>Ecco-Mix Studio</b>\n\nEscolha o que deseja fazer:", reply_markup=teclado, parse_mode="HTML")
+        context.user_data.clear()
+        return ConversationHandler.END
+
+    if query.data.startswith("ed_page|"):
+        nova_pag = int(query.data.split("|")[1])
+        context.user_data["ed_page"] = nova_pag
+        await query.answer()
+        texto, markup = _montar_lista_selecao_edicao(nova_pag)
+        await query.edit_message_text(texto, reply_markup=markup, parse_mode="HTML")
+        return ED_MENU
+
+    if query.data == "ed_back_list":
+        await query.answer()
+        pag = context.user_data.get("ed_page", 0)
+        texto, markup = _montar_lista_selecao_edicao(pag)
+        await query.edit_message_text(texto, reply_markup=markup, parse_mode="HTML")
+        return ED_MENU
+
+    if query.data == "ed_search":
+        await query.answer()
+        await query.edit_message_text("Digite o nome completo ou um trecho do nome da carta:")
+        return ED_MENU
+
+    if query.data.startswith("ed_searchpage|"):
+        page = int(query.data.split("|")[1])
+        busca = context.user_data.get("ed_search_query", "")
+        texto, markup = _montar_resultados_edicao(busca, page)
+        await query.answer()
+        await query.edit_message_text(texto, reply_markup=markup, parse_mode="HTML")
+        return ED_MENU
+
+    if query.data.startswith("ed_pick|"):
+        cid = int(query.data.split("|")[1])
+        d = _carregar_carta_dict(cid)
+        if not d:
+            await query.answer("Carta não encontrada.", show_alert=True)
+            return ED_MENU
+        await query.answer()
+        context.user_data["ed_carta"] = d
+        texto, markup = _montar_menu_edicao(d)
+        await query.edit_message_text(texto, reply_markup=markup, parse_mode="HTML")
+        return ED_MENU
+
+    if query.data == "ed_delete":
+        d = context.user_data.get("ed_carta")
+        if not d:
+            await query.answer("Escolha uma carta primeiro.", show_alert=True)
+            return ED_MENU
+        teclado = InlineKeyboardMarkup([
+            [InlineKeyboardButton("🗑️ Confirmar exclusão", callback_data="ed_delete_confirm"), InlineKeyboardButton("Cancelar", callback_data="ed_delete_cancel")],
+        ])
+        await query.answer()
+        await query.edit_message_text(f"Excluir permanentemente <b>#{d['id']} {esc(d['nome'])}</b>? A carta também será removida das coleções e wishlists.", reply_markup=teclado, parse_mode="HTML")
+        return ED_MENU
+
+    if query.data == "ed_delete_cancel":
+        d = context.user_data.get("ed_carta")
+        await query.answer("Exclusão cancelada.")
+        texto, markup = _montar_menu_edicao(d)
+        await query.edit_message_text(texto, reply_markup=markup, parse_mode="HTML")
+        return ED_MENU
+
+    if query.data == "ed_delete_confirm":
+        d = context.user_data.get("ed_carta")
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute("DELETE FROM trocas WHERE status = 'pendente' AND (carta_oferecida_id = %s OR carta_pedida_id = %s)", (d["id"], d["id"]))
+        cur.execute("DELETE FROM cartas WHERE id = %s", (d["id"],))
+        conn.commit()
+        cur.close()
+        conn.close()
+        context.user_data.pop("ed_carta", None)
+        texto, markup = _montar_lista_selecao_edicao(context.user_data.get("ed_page", 0))
+        await query.answer("Carta excluída.")
+        await query.edit_message_text("Carta excluída.\n\n" + texto, reply_markup=markup, parse_mode="HTML")
+        return ED_MENU
+
+    d = context.user_data.get("ed_carta")
+    if not d:
+        await query.answer("Sessão expirada. Use /editcarta novamente.", show_alert=True)
+        return ConversationHandler.END
+
+    if query.data == "ed_salvar":
+        conn = get_db()
+        cur = conn.cursor()
+        if not categoria_usa_tiers(d["cat_id"]):
+            d["tier"] = 1
+        cur.execute("SELECT id FROM cartas WHERE LOWER(nome) = LOWER(%s) AND categoria_id = %s AND tier = %s AND id != %s", (d["nome"], d["cat_id"], d["tier"], d["id"]))
+        conflito = cur.fetchone()
+        if conflito:
+            cur.close()
+            conn.close()
+            await query.answer(f"Já existe outra carta de {d['nome']} no Tier {d['tier']} (#{conflito[0]})!", show_alert=True)
+            return ED_MENU
+
+        peso = TIERS_CONFIG[d["tier"]]["peso"]
+        cur.execute("""
+            UPDATE cartas
+            SET nome = %s, categoria_id = %s, subcategoria_id = %s, subsubcategoria_id = %s,
+                tier = %s, peso_drop = %s, file_id = %s, media_type = %s
+            WHERE id = %s
+        """, (d["nome"], d["cat_id"], d["sub_id"], d.get("subsub_id"), d["tier"], peso, d["file_id"], d["media_type"], d["id"]))
+        conn.commit()
+        cur.close()
+        conn.close()
+
+        await query.answer("Salvo!")
+        t_cfg = TIERS_CONFIG[d["tier"]]
+        t_em = obter_emoji_tier(d["tier"])
+        cat_codigo, local_str = formatar_local_carta(
+            d["cat_id"], d["cat_nome"], d["sub_id"], d["sub_nome"], d.get("subsub_id"), d.get("subsub_nome")
+        )
+        await query.edit_message_text(
+            f"✅ <b>Carta #{d['id']} atualizada!</b>\n\n"
+            f"{t_em} <b>{d['id']}. {esc(d['nome'])}.</b> <i>[{t_cfg['curto']}]</i>\n"
+            f"💿 <b>{cat_codigo}. {local_str}</b>\n\nO que deseja fazer agora?",
+            reply_markup=InlineKeyboardMarkup([
+                [InlineKeyboardButton("✏️ Editar outra carta", callback_data="studio_go|editcarta")],
+                [InlineKeyboardButton("🛠️ Voltar ao Studio", callback_data="studio_menu")],
+            ]),
+            parse_mode="HTML"
+        )
+        context.user_data.clear()
+        return ConversationHandler.END
+
+    _, op = query.data.split("|")
+    await query.answer()
+
+    if op == "nome":
+        await query.edit_message_text(
+            f"✏️ Nome atual: <b>{esc(d['nome'])}</b>\n\nDigite o <b>novo nome</b> da carta:",
+            parse_mode="HTML"
+        )
+        return ED_NOME
+
+    if op == "cat":
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute("SELECT id, nome FROM categorias ORDER BY id ASC")
+        cats = cur.fetchall()
+        cur.close()
+        conn.close()
+
+        botoes = []
+        linha = []
+        for cid, cnome in cats:
+            linha.append(InlineKeyboardButton(cnome, callback_data=f"ed_cat|{cid}"))
+            if len(linha) == 2:
+                botoes.append(linha)
+                linha = []
+        if linha:
+            botoes.append(linha)
+        botoes.append([InlineKeyboardButton("➕ Criar nova categoria", callback_data="ed_new_cat")])
+        botoes.append([InlineKeyboardButton("⬅️ Voltar", callback_data="ed_voltar")])
+
+        await query.edit_message_text(
+            "📂 Escolha a <b>nova categoria</b> ou crie uma:",
+            reply_markup=InlineKeyboardMarkup(botoes),
+            parse_mode="HTML"
+        )
+        return ED_CAT
+
+    if op == "midia":
+        await query.edit_message_text(
+            f"🖼️ Envie a <b>nova foto</b> (padronizada em {LARGURA_CARTA}×{ALTURA_CARTA}) ou <b>novo GIF</b> para a carta <b>#{d['id']}</b>:",
+            parse_mode="HTML"
+        )
+        return ED_MIDIA
+
+    if op == "tier":
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute("SELECT tier FROM cartas WHERE LOWER(nome) = LOWER(%s) AND categoria_id = %s AND id != %s", (d["nome"], d["cat_id"], d["id"]))
+        ocupados = {r[0] for r in cur.fetchall()}
+        cur.close()
+        conn.close()
+
+        botoes = []
+        tiers_disponiveis = range(1, 7) if categoria_usa_tiers(d["cat_id"]) else range(1, 2)
+        for t in tiers_disponiveis:
+            t_cfg = TIERS_CONFIG[t]
+            em_btn = texto_limpo_botao(obter_emoji_tier(t))
+            if t in ocupados:
+                botoes.append([InlineKeyboardButton(f"⛔ {t_cfg['nome']} (Já existe)", callback_data=f"ed_tlock|{t}")])
+            else:
+                marca = " (Atual)" if t == d["tier"] else ""
+                botoes.append([InlineKeyboardButton(f"{em_btn} {t_cfg['nome']}{marca}", callback_data=f"ed_tier|{t}")])
+        botoes.append([InlineKeyboardButton("⬅️ Voltar", callback_data="ed_voltar")])
+
+        await query.edit_message_text(
+            f"💎 Escolha o novo <b>Tier</b> para <b>{esc(d['nome'])}</b>:",
+            reply_markup=InlineKeyboardMarkup(botoes),
+            parse_mode="HTML"
+        )
+        return ED_TIER
+
+    return ED_MENU
+
+async def ed_receber_nome(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if update.effective_user.id != context.user_data.get("admin_id"):
+        return ED_NOME
+
+    novo_nome = update.message.text.strip()
+    if not novo_nome:
+        await update.message.reply_text("⚠️ Digite um nome válido.")
+        return ED_NOME
+
+    d = context.user_data["ed_carta"]
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("SELECT id FROM cartas WHERE LOWER(nome) = LOWER(%s) AND categoria_id = %s AND tier = %s AND id != %s", (novo_nome, d["cat_id"], d["tier"], d["id"]))
+    conflito = cur.fetchone()
+    cur.close()
+    conn.close()
+
+    if conflito:
+        await update.message.reply_text(
+            f"⚠️ Já existe outra carta de <b>{esc(novo_nome)}</b> no Tier {d['tier']} (<code>#{conflito[0]}</code>).\n"
+            f"Digite outro nome:",
+            parse_mode="HTML"
+        )
+        return ED_NOME
+
+    d["nome"] = novo_nome
+    texto, markup = _montar_menu_edicao(d)
+    await update.message.reply_text(texto, reply_markup=markup, parse_mode="HTML")
+    return ED_MENU
+
+async def ed_escolher_cat(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    if query.from_user.id != context.user_data.get("admin_id"):
+        await query.answer("Esse menu pertence a outro admin.", show_alert=True)
+        return ED_CAT
+
+    d = context.user_data["ed_carta"]
+    await query.answer()
+
+    if query.data == "ed_voltar":
+        texto, markup = _montar_menu_edicao(d)
+        await query.edit_message_text(texto, reply_markup=markup, parse_mode="HTML")
+        return ED_MENU
+
+    if query.data == "ed_new_cat":
+        await query.edit_message_text("✏️ Digite o <b>nome da nova categoria</b>:", parse_mode="HTML")
+        return ED_NEW_CAT
+
+    cat_id = int(query.data.split("|")[1])
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("SELECT nome FROM categorias WHERE id = %s", (cat_id,))
+    cat_nome = cur.fetchone()[0]
+    cur.execute("SELECT id, nome FROM subcategorias WHERE categoria_id = %s ORDER BY id ASC", (cat_id,))
+    subs = cur.fetchall()
+    cur.close()
+    conn.close()
+
+    d["cat_id"] = cat_id
+    d["cat_nome"] = cat_nome
+
+    if subs:
+        botoes = []
+        linha = []
+        for sid, snome in subs:
+            linha.append(InlineKeyboardButton(snome, callback_data=f"ed_sub|{sid}"))
+            if len(linha) == 2:
+                botoes.append(linha)
+                linha = []
+        if linha:
+            botoes.append(linha)
+        botoes.append([InlineKeyboardButton("➕ Criar nova subcategoria", callback_data="ed_new_sub")])
+        botoes.append([InlineKeyboardButton("➖ Sem subcategoria", callback_data="ed_sem_sub")])
+
+        await query.edit_message_text(
+            f"📂 Categoria: <b>{esc(cat_nome)}</b>\nEscolha a <b>subcategoria</b>:",
+            reply_markup=InlineKeyboardMarkup(botoes),
+            parse_mode="HTML"
+        )
+        return ED_SUB
+
+    d["sub_id"] = None
+    d["sub_nome"] = None
+    d["subsub_id"] = None
+    d["subsub_nome"] = None
+    texto, markup = _montar_menu_edicao(d)
+    await query.edit_message_text(texto, reply_markup=markup, parse_mode="HTML")
+    return ED_MENU
+
+async def ed_receber_nova_cat(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if update.effective_user.id != context.user_data.get("admin_id"):
+        return ED_NEW_CAT
+
+    nome_cat = update.message.text.strip()
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("SELECT id, nome FROM categorias WHERE LOWER(nome) = LOWER(%s)", (nome_cat,))
+    existente = cur.fetchone()
+    if existente:
+        cat_id, cat_oficial = existente
+    else:
+        cur.execute("INSERT INTO categorias (nome) VALUES (%s) RETURNING id", (nome_cat,))
+        cat_id = cur.fetchone()[0]
+        cat_oficial = nome_cat
+        conn.commit()
+    cur.close()
+    conn.close()
+
+    d = context.user_data["ed_carta"]
+    d["cat_id"] = cat_id
+    d["cat_nome"] = cat_oficial
+
+    botoes = [
+        [InlineKeyboardButton("➕ Criar subcategoria", callback_data="ed_sub_sim")],
+        [InlineKeyboardButton("➡️ Sem subcategoria", callback_data="ed_sub_nao")],
+    ]
+    await update.message.reply_text(
+        f"✅ Categoria <b>{esc(cat_oficial)}</b> selecionada. Vai ter subcategoria?",
+        reply_markup=InlineKeyboardMarkup(botoes),
+        parse_mode="HTML"
+    )
+    return ED_ASK_SUB
+
+async def ed_decidir_sub(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    if query.from_user.id != context.user_data.get("admin_id"):
+        await query.answer("Esse menu pertence a outro admin.", show_alert=True)
+        return ED_ASK_SUB
+
+    await query.answer()
+    if query.data == "ed_sub_sim":
+        await query.edit_message_text("✏️ Digite o <b>nome da nova subcategoria</b>:", parse_mode="HTML")
+        return ED_NEW_SUB
+
+    d = context.user_data["ed_carta"]
+    d["sub_id"] = None
+    d["sub_nome"] = None
+    d["subsub_id"] = None
+    d["subsub_nome"] = None
+    texto, markup = _montar_menu_edicao(d)
+    await query.edit_message_text(texto, reply_markup=markup, parse_mode="HTML")
+    return ED_MENU
+
+async def ed_escolher_sub(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    if query.from_user.id != context.user_data.get("admin_id"):
+        await query.answer("Esse menu pertence a outro admin.", show_alert=True)
+        return ED_SUB
+
+    d = context.user_data["ed_carta"]
+    await query.answer()
+
+    if query.data == "ed_new_sub":
+        await query.edit_message_text("✏️ Digite o <b>nome da nova subcategoria</b>:", parse_mode="HTML")
+        return ED_NEW_SUB
+
+    if query.data == "ed_sem_sub":
+        d["sub_id"] = None
+        d["sub_nome"] = None
+        d["subsub_id"] = None
+        d["subsub_nome"] = None
+        texto, markup = _montar_menu_edicao(d)
+        await query.edit_message_text(texto, reply_markup=markup, parse_mode="HTML")
+        return ED_MENU
+
+    sub_id = int(query.data.split("|")[1])
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("SELECT nome FROM subcategorias WHERE id = %s", (sub_id,))
+    sub_nome = cur.fetchone()[0]
+    cur.execute("SELECT id, nome FROM subsubcategorias WHERE subcategoria_id = %s ORDER BY id ASC", (sub_id,))
+    subsubs = cur.fetchall()
+    cur.close()
+    conn.close()
+
+    d["sub_id"] = sub_id
+    d["sub_nome"] = sub_nome
+
+    botoes = []
+    linha = []
+    for ssid, ssnome in subsubs:
+        linha.append(InlineKeyboardButton(ssnome, callback_data=f"ed_subsub|{ssid}"))
+        if len(linha) == 2:
+            botoes.append(linha)
+            linha = []
+    if linha:
+        botoes.append(linha)
+    botoes.append([InlineKeyboardButton("➕ Criar sub-subcategoria (grupo)", callback_data="ed_new_subsub")])
+    botoes.append([InlineKeyboardButton("➖ Sem sub-subcategoria", callback_data="ed_sem_subsub")])
+
+    await query.edit_message_text(
+        f"📂 Subcategoria: <b>{esc(sub_nome)}</b>\nEscolha a <b>sub-subcategoria (grupo)</b> ou deixe sem:",
+        reply_markup=InlineKeyboardMarkup(botoes),
+        parse_mode="HTML"
+    )
+    return ED_SUBSUB
+
+async def ed_receber_nova_sub(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if update.effective_user.id != context.user_data.get("admin_id"):
+        return ED_NEW_SUB
+
+    sub_nome = update.message.text.strip()
+    d = context.user_data["ed_carta"]
+    cat_id = d["cat_id"]
+
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute(
+        "SELECT id, nome FROM subcategorias WHERE categoria_id = %s AND LOWER(nome) = LOWER(%s)",
+        (cat_id, sub_nome)
+    )
+    existente = cur.fetchone()
+    if existente:
+        sub_id, sub_oficial = existente
+    else:
+        cur.execute(
+            "INSERT INTO subcategorias (categoria_id, nome) VALUES (%s, %s) RETURNING id",
+            (cat_id, sub_nome)
+        )
+        sub_id = cur.fetchone()[0]
+        sub_oficial = sub_nome
+        conn.commit()
+    cur.close()
+    conn.close()
+
+    d["sub_id"] = sub_id
+    d["sub_nome"] = sub_oficial
+    d["subsub_id"] = None
+    d["subsub_nome"] = None
+
+    botoes = [
+        [InlineKeyboardButton("➕ Criar sub-subcategoria (grupo)", callback_data="ed_subsub_sim")],
+        [InlineKeyboardButton("➡️ Sem sub-subcategoria", callback_data="ed_subsub_nao")],
+    ]
+    await update.message.reply_text(
+        f"✅ Subcategoria <b>{esc(sub_oficial)}</b> selecionada. Vai ter sub-subcategoria (grupo)?",
+        reply_markup=InlineKeyboardMarkup(botoes),
+        parse_mode="HTML"
+    )
+    return ED_ASK_SUBSUB
+
+async def ed_decidir_subsub(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    if query.from_user.id != context.user_data.get("admin_id"):
+        await query.answer("Esse menu pertence a outro admin.", show_alert=True)
+        return ED_ASK_SUBSUB
+
+    await query.answer()
+    if query.data == "ed_subsub_sim":
+        await query.edit_message_text("✏️ Digite o <b>nome da nova sub-subcategoria (grupo)</b>:", parse_mode="HTML")
+        return ED_NEW_SUBSUB
+
+    d = context.user_data["ed_carta"]
+    d["subsub_id"] = None
+    d["subsub_nome"] = None
+    texto, markup = _montar_menu_edicao(d)
+    await query.edit_message_text(texto, reply_markup=markup, parse_mode="HTML")
+    return ED_MENU
+
+async def ed_escolher_subsub(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    if query.from_user.id != context.user_data.get("admin_id"):
+        await query.answer("Esse menu pertence a outro admin.", show_alert=True)
+        return ED_SUBSUB
+
+    d = context.user_data["ed_carta"]
+    await query.answer()
+
+    if query.data == "ed_new_subsub":
+        await query.edit_message_text("✏️ Digite o <b>nome da nova sub-subcategoria (grupo)</b>:", parse_mode="HTML")
+        return ED_NEW_SUBSUB
+
+    if query.data == "ed_sem_subsub":
+        d["subsub_id"] = None
+        d["subsub_nome"] = None
+        texto, markup = _montar_menu_edicao(d)
+        await query.edit_message_text(texto, reply_markup=markup, parse_mode="HTML")
+        return ED_MENU
+
+    subsub_id = int(query.data.split("|")[1])
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("SELECT nome FROM subsubcategorias WHERE id = %s", (subsub_id,))
+    subsub_nome = cur.fetchone()[0]
+    cur.close()
+    conn.close()
+
+    d["subsub_id"] = subsub_id
+    d["subsub_nome"] = subsub_nome
+    texto, markup = _montar_menu_edicao(d)
+    await query.edit_message_text(texto, reply_markup=markup, parse_mode="HTML")
+    return ED_MENU
+
+async def ed_receber_nova_subsub(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if update.effective_user.id != context.user_data.get("admin_id"):
+        return ED_NEW_SUBSUB
+
+    subsub_nome = update.message.text.strip()
+    d = context.user_data["ed_carta"]
+    sub_id = d["sub_id"]
+
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute(
+        "SELECT id, nome FROM subsubcategorias WHERE subcategoria_id = %s AND LOWER(nome) = LOWER(%s)",
+        (sub_id, subsub_nome)
+    )
+    existente = cur.fetchone()
+    if existente:
+        subsub_id, subsub_oficial = existente
+    else:
+        cur.execute(
+            "INSERT INTO subsubcategorias (subcategoria_id, nome) VALUES (%s, %s) RETURNING id",
+            (sub_id, subsub_nome)
+        )
+        subsub_id = cur.fetchone()[0]
+        subsub_oficial = subsub_nome
+        conn.commit()
+    cur.close()
+    conn.close()
+
+    d["subsub_id"] = subsub_id
+    d["subsub_nome"] = subsub_oficial
+    texto, markup = _montar_menu_edicao(d)
+    await update.message.reply_text(texto, reply_markup=markup, parse_mode="HTML")
+    return ED_MENU
+
+async def ed_receber_midia(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if update.effective_user.id != context.user_data.get("admin_id"):
+        return ED_MIDIA
+
+    msg = update.message
+    d = context.user_data["ed_carta"]
+
+    if msg.animation:
+        d["file_id"] = msg.animation.file_id
+        d["media_type"] = "animation"
+    elif msg.photo or (msg.document and msg.document.mime_type and msg.document.mime_type.startswith("image/")):
+        raw_id = msg.photo[-1].file_id if msg.photo else msg.document.file_id
+        tg_file = await context.bot.get_file(raw_id)
+        buf_in = io.BytesIO()
+        await tg_file.download_to_memory(buf_in)
+        buf_out = await asyncio.to_thread(processar_imagem_carta, buf_in.getvalue(), d["tier"])
+        sent_msg = await msg.reply_photo(
+            photo=buf_out,
+            caption=f"🖼️ <i>Nova mídia ({LARGURA_CARTA}×{ALTURA_CARTA})</i>",
+            parse_mode="HTML"
+        )
+        d["file_id"] = sent_msg.photo[-1].file_id
+        d["media_type"] = "photo"
+    else:
+        await msg.reply_text("⚠️ Envie uma <b>foto</b> ou <b>GIF</b> válido.", parse_mode="HTML")
+        return ED_MIDIA
+
+    texto, markup = _montar_menu_edicao(d)
+    await msg.reply_text(texto, reply_markup=markup, parse_mode="HTML")
+    return ED_MENU
+
+async def ed_escolher_tier(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    if query.from_user.id != context.user_data.get("admin_id"):
+        await query.answer("Esse menu pertence a outro admin.", show_alert=True)
+        return ED_TIER
+
+    if query.data.startswith("ed_tlock"):
+        await query.answer("Esse Tier já existe para esse nome!", show_alert=True)
+        return ED_TIER
+
+    d = context.user_data["ed_carta"]
+    await query.answer()
+
+    if query.data == "ed_voltar":
+        texto, markup = _montar_menu_edicao(d)
+        await query.edit_message_text(texto, reply_markup=markup, parse_mode="HTML")
+        return ED_MENU
+
+    novo_tier = int(query.data.split("|")[1])
+    if not categoria_usa_tiers(d["cat_id"]) and novo_tier != 1:
+        await query.answer("Essa categoria usa tier único.", show_alert=True)
+        return ED_TIER
+    d["tier"] = novo_tier
+    texto, markup = _montar_menu_edicao(d)
+    await query.edit_message_text(texto, reply_markup=markup, parse_mode="HTML")
+    return ED_MENU
+
+async def ed_cancel(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    teclado = InlineKeyboardMarkup([
+        [InlineKeyboardButton("✏️ Editar cartas", callback_data="studio_go|editcarta"), InlineKeyboardButton("➕ Nova carta", callback_data="studio_go|addcarta")],
+        [InlineKeyboardButton("🛠️ Painel Studio", callback_data="studio_menu")],
+    ])
+    if update.callback_query:
+        await update.callback_query.answer("Cancelado.")
+        await update.callback_query.edit_message_text("Edição cancelada. O que deseja fazer agora?", reply_markup=teclado)
+    else:
+        await update.message.reply_text("Edição cancelada. O que deseja fazer agora?", reply_markup=teclado)
+    context.user_data.clear()
+    return ConversationHandler.END
+
+# ==========================================
+# GERENCIADOR INTERATIVO DE CATEGORIAS (/categorias — 3 NÍVEIS)
+# ==========================================

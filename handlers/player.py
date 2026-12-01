@@ -1,0 +1,463 @@
+"""Handlers desta área. Serviços comuns são ligados por bot.py no startup."""
+from __future__ import annotations
+
+def bind_namespace(namespace):
+    """Disponibiliza os helpers compartilhados do ponto de entrada."""
+    globals().update({key: value for key, value in namespace.items() if not key.startswith("__")})
+
+__all__ = ["cmd_start", "cmd_comandos", "callback_comandos", "cmd_apelido", "_buscar_usuario_perfil", "_enviar_texto_publico", "_editar_resposta_casamento", "_propor_casamento", "cmd_casar", "callback_casamento", "_notificar_casamento", "cmd_divorciar", "_renderizar_perfil", "_mostrar_perfil", "cmd_perfil", "callback_perfil", "_handler_texto_perfil", "handler_xp_grupo", "cmd_meu_id"]
+
+async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    msg = update.effective_message
+    user = update.effective_user
+    if not msg or not user:
+        return
+
+    giros = verificar_usuario(user.id, user.username)
+    apelido, tem_apelido = obter_apelido(user.id, user.username)
+
+    dica_apelido = (
+        "\n\n💡 <i>Dica: use <code>/apelido SeuNome</code> para personalizar como seu nome aparece nas cartas.</i>"
+        if not tem_apelido else ""
+    )
+
+    template_start = obter_texto_publico("start_texto")
+    texto = renderizar_template(
+        template_start,
+        apelido=esc(apelido),
+        giros=giros,
+        dica_apelido=dica_apelido,
+        studio="",
+    )
+
+    media_id = obter_config_valor("start_media_id", "")
+    media_type = obter_config_valor("start_media_type", "animation")
+
+    if media_id:
+        if len(texto) <= 1024:
+            await enviar_midia_carta(msg, media_id, media_type, texto, bot=context.bot)
+        else:
+            await enviar_midia_carta(msg, media_id, media_type, "", bot=context.bot)
+            await msg.reply_text(texto, parse_mode="HTML")
+    else:
+        await msg.reply_text(texto, parse_mode="HTML")
+
+async def cmd_comandos(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    msg = update.effective_message
+    user = update.effective_user
+    if not msg or not user:
+        return
+
+    verificar_usuario(user.id, user.username)
+    texto = obter_texto_publico("comandos_texto")
+    obrigatorios = [
+        ("/start", "• /start ou /ajuda — Abrir o bot e ver as informações iniciais"),
+        ("/comandos", "• /comandos ou /comados — Ver esta lista de comandos"),
+        ("/apelido", "• /apelido <code>nome</code> — Definir seu nome de exibição no jogo"),
+        ("/perfil", "• /perfil [pessoa] — Ver seu perfil ou o perfil de outra pessoa"),
+        ("/casar", "• /casar <code>@pessoa</code> ou apelido — Fazer uma proposta de casamento"),
+        ("/divorciar", "• /divorciar — Encerrar seu casamento"),
+        ("/meuid", "• /meuid — Ver seu ID numérico do Telegram"),
+        ("/girar", "• /girar — Escolher uma categoria e sortear uma carta; use <code>/girar tudo</code> para mix múltiplo"),
+        ("/catalogo", "• /catalogo ou /cartas — Ver as cartas cadastradas"),
+        ("/colecao", "• /colecao ou /col [tag] — Ver sua coleção, opcionalmente filtrada por tag"),
+        ("/artista", "• /artista <code>nome</code> — Ver seu progresso nos tiers de um artista/personagem"),
+        ("/ranking", "• /ranking ou /top [nome] — Ver o ranking de jogadores por artista/personagem"),
+        ("/tag", "• /tag <code>nome</code> — Abrir Minha coleção ou Catálogo de uma tag"),
+        ("/carta", "• /carta <code>ID ou nome</code> — Ver uma carta e suas cópias no inventário"),
+        ("/trocar", "• /trocar <code>@pessoa</code> ou apelido — Propor uma troca"),
+        ("/doar", "• /doar <code>@pessoa</code> ou apelido — Doar cartas usando os botões"),
+        ("/wishlist", "• /wishlist [pessoa] — Editar sua lista de desejos ou consultar a de alguém"),
+        ("/loja", "• /loja — Vender cartas por EccoCoins e comprar giros"),
+        ("/eventos", "• /eventos — Abrir eventos ativos"),
+        ("/natalpresente", "• /natalpresente <code>@pessoa</code> — Presentear cartas do evento de Natal"),
+        ("/pular", "• /pular — Pular a dedicatória opcional durante um presente de evento"),
+    ]
+    body = texto.splitlines()
+    title = body[0] if body else "📜 <b>Comandos do Ecco-Mix Trick</b>"
+    body = [line for line in body[1:] if line.strip()]
+    known = "\n".join(body)
+    for command, line in obrigatorios:
+        if not re.search(r"(?<![\w/])" + re.escape(command) + r"(?!\w)", known, re.IGNORECASE):
+            body.append(line)
+    per_page = 7
+    pages = max(1, (len(body) + per_page - 1) // per_page)
+    page = max(0, min(int(context.args[0]) - 1, pages - 1)) if context.args and context.args[0].isdigit() else 0
+    markup = None
+    if pages > 1:
+        buttons=[]; nav=[]
+        if page: nav.append(InlineKeyboardButton("⬅️ Anterior",callback_data=f"comandos|{page-1}"))
+        nav.append(InlineKeyboardButton(f"{page+1}/{pages}",callback_data="comandos|noop"))
+        if page+1<pages: nav.append(InlineKeyboardButton("Próxima ➡️",callback_data=f"comandos|{page+1}"))
+        buttons.append(nav); markup=InlineKeyboardMarkup(buttons)
+    page_text = "\n".join(body[page*per_page:(page+1)*per_page])
+    await msg.reply_text(f"{title}\n\n{page_text}", parse_mode="HTML", reply_markup=markup)
+
+async def callback_comandos(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    q=update.callback_query
+    if not q: return
+    await q.answer()
+    if q.data.endswith("|noop"): return
+    page=int(q.data.split("|")[1])
+    texto=obter_texto_publico("comandos_texto")
+    # Reuse the same normalization and pagination by rebuilding from the canonical list.
+    required=[
+        ("/start","• /start ou /ajuda — Abrir o bot e ver as informações iniciais"),("/comandos","• /comandos ou /comados — Ver esta lista de comandos"),("/apelido","• /apelido <code>nome</code> — Definir seu nome de exibição no jogo"),("/perfil","• /perfil [pessoa] — Ver seu perfil ou o perfil de outra pessoa"),("/casar","• /casar <code>@pessoa</code> ou apelido — Fazer uma proposta de casamento"),("/divorciar","• /divorciar — Encerrar seu casamento"),("/meuid","• /meuid — Ver seu ID numérico do Telegram"),("/girar","• /girar — Escolher uma categoria e sortear uma carta; use <code>/girar tudo</code> para mix múltiplo"),("/catalogo","• /catalogo ou /cartas — Ver as cartas cadastradas"),("/colecao","• /colecao ou /col [tag] — Ver sua coleção, opcionalmente filtrada por tag"),("/artista","• /artista <code>nome</code> — Ver seu progresso nos tiers de um artista/personagem"),("/ranking","• /ranking ou /top [nome] — Ver o ranking de jogadores por artista/personagem"),("/tag","• /tag <code>nome</code> — Abrir Minha coleção ou Catálogo de uma tag"),("/carta","• /carta <code>ID ou nome</code> — Ver uma carta e suas cópias no inventário"),("/trocar","• /trocar <code>@pessoa</code> ou apelido — Propor uma troca"),("/doar","• /doar <code>@pessoa</code> ou apelido — Doar cartas usando os botões"),("/wishlist","• /wishlist [pessoa] — Editar sua lista de desejos ou consultar a de alguém"),("/loja","• /loja — Vender cartas por EccoCoins e comprar giros"),("/eventos","• /eventos — Abrir eventos ativos"),("/natalpresente","• /natalpresente <code>@pessoa</code> — Presentear cartas do evento de Natal"),("/pular","• /pular — Pular a dedicatória opcional durante um presente de evento"),
+    ]
+    lines=texto.splitlines(); title=lines[0] if lines else "📜 <b>Comandos do Ecco-Mix Trick</b>"; body=[line for line in lines[1:] if line.strip()]; known="\n".join(body)
+    for command,line in required:
+        if not re.search(r"(?<![\w/])"+re.escape(command)+r"(?!\w)",known,re.IGNORECASE): body.append(line)
+    size=7; pages=max(1,(len(body)+size-1)//size); page=max(0,min(page,pages-1)); nav=[]; buttons=[]
+    if page: nav.append(InlineKeyboardButton("⬅️ Anterior",callback_data=f"comandos|{page-1}"))
+    nav.append(InlineKeyboardButton(f"{page+1}/{pages}",callback_data="comandos|noop"))
+    if page+1<pages: nav.append(InlineKeyboardButton("Próxima ➡️",callback_data=f"comandos|{page+1}"))
+    buttons.append(nav)
+    content=f"{title}\n\n"+"\n".join(body[page*size:(page+1)*size])
+    await q.edit_message_text(content,parse_mode="HTML",reply_markup=InlineKeyboardMarkup(buttons))
+
+async def cmd_apelido(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    msg = update.effective_message
+    user = update.effective_user
+    if not msg or not user:
+        return
+
+    verificar_usuario(user.id, user.username)
+
+    novo_apelido = " ".join(" ".join(context.args).split()).strip()
+    if not novo_apelido:
+        atual, _ = obter_apelido(user.id, user.username)
+        await msg.reply_text(
+            f"🫧 Seu nome atual no jogo é: <b>{esc(atual)}</b>\n\n"
+            f"Para alterar, envie: <code>/apelido Seu Novo Nome</code>",
+            parse_mode="HTML"
+        )
+        return
+
+    if len(novo_apelido) < 2 or len(novo_apelido) > 32:
+        await msg.reply_text("⚠️ O apelido precisa ter entre <b>2 e 32</b> caracteres.", parse_mode="HTML")
+        return
+
+    conn = get_db()
+    cur = conn.cursor()
+
+    cur.execute(
+        "SELECT 1 FROM usuarios WHERE LOWER(TRIM(apelido)) = LOWER(%s) AND user_id != %s LIMIT 1",
+        (novo_apelido, user.id)
+    )
+    if cur.fetchone():
+        cur.close()
+        conn.close()
+        await msg.reply_text(
+            f"⚠️ O apelido <b>{esc(novo_apelido)}</b> já está sendo usado por outro jogador. Escolha outro!",
+            parse_mode="HTML"
+        )
+        return
+
+    try:
+        cur.execute("UPDATE usuarios SET apelido = %s WHERE user_id = %s", (novo_apelido, user.id))
+        conn.commit()
+    except psycopg2.IntegrityError:
+        conn.rollback()
+        cur.close()
+        conn.close()
+        await msg.reply_text(
+            f"⚠️ O apelido <b>{esc(novo_apelido)}</b> já está sendo usado por outro jogador. Escolha outro!",
+            parse_mode="HTML"
+        )
+        return
+
+    cur.close()
+    conn.close()
+
+    await msg.reply_text(
+        f"✅ Apelido atualizado para: 🫧 <b>{esc(novo_apelido)}</b>",
+        parse_mode="HTML"
+    )
+
+async def _buscar_usuario_perfil(identificador: str):
+    valor = identificador.strip()
+    if not valor:
+        return None
+    valor_sem_arroba = valor.lstrip("@").strip()
+    conn = get_db(); cur = conn.cursor()
+    cur.execute("SELECT user_id FROM usuarios WHERE user_id::text=%s OR LOWER(username)=LOWER(%s) OR LOWER(TRIM(apelido))=LOWER(%s) LIMIT 1", (valor_sem_arroba, valor_sem_arroba, valor))
+    row = cur.fetchone(); cur.close(); conn.close()
+    return row[0] if row else None
+
+async def _enviar_texto_publico(bot, chat_id: int, chave: str, texto: str, reply_markup=None):
+    media_id=obter_config_valor(f"texto_midia_{chave}_id","")
+    media_type=obter_config_valor(f"texto_midia_{chave}_type","animation")
+    caption_kwargs={"caption":texto,"parse_mode":"HTML"} if len(texto)<=1024 else {}
+    if media_id and media_type=="photo":
+        await bot.send_photo(chat_id=chat_id,photo=media_id,reply_markup=reply_markup,**caption_kwargs)
+    elif media_id:
+        await bot.send_animation(chat_id=chat_id,animation=media_id,reply_markup=reply_markup,**caption_kwargs)
+    else:
+        await bot.send_message(chat_id=chat_id,text=texto,reply_markup=reply_markup,parse_mode="HTML")
+        return
+    if not caption_kwargs:
+        await bot.send_message(chat_id=chat_id,text=texto,parse_mode="HTML")
+
+async def _editar_resposta_casamento(query, texto: str):
+    msg=query.message
+    if msg and (msg.animation or msg.photo):
+        await query.edit_message_caption(caption=texto,parse_mode="HTML")
+    else:
+        await query.edit_message_text(texto,parse_mode="HTML")
+
+async def _propor_casamento(update: Update, context: ContextTypes.DEFAULT_TYPE, target_id: int):
+    proposer=update.effective_user; msg=update.effective_message
+    if not proposer or not msg: return
+    if target_id==proposer.id:
+        await msg.reply_text(obter_texto_publico("casamento_auto"),parse_mode="HTML"); return
+    verificar_usuario(proposer.id,proposer.username)
+    conn=get_db(); cur=conn.cursor()
+    cur.execute("SELECT user_id,casado_com FROM usuarios WHERE user_id=ANY(%s) ORDER BY user_id",([proposer.id,target_id],)); rows=cur.fetchall()
+    married={uid:partner for uid,partner in rows}
+    if target_id not in married:
+        cur.close(); conn.close(); await msg.reply_text(obter_texto_publico("casamento_inativo"),parse_mode="HTML"); return
+    if married.get(proposer.id) or married.get(target_id):
+        cur.close(); conn.close(); await msg.reply_text(obter_texto_publico("casamento_indisponivel"),parse_mode="HTML"); return
+    cur.execute("SELECT id FROM pedidos_casamento WHERE proponente_id=%s AND destinatario_id=%s AND status='pendente'",(proposer.id,target_id)); pending=cur.fetchone()
+    if pending:
+        cur.close(); conn.close(); await msg.reply_text(obter_texto_publico("casamento_pendente"),parse_mode="HTML"); return
+    cur.execute("INSERT INTO pedidos_casamento(proponente_id,destinatario_id,chat_id) VALUES(%s,%s,%s) RETURNING id",(proposer.id,target_id,msg.chat_id)); proposal_id=cur.fetchone()[0]
+    cur.execute("SELECT apelido,username FROM usuarios WHERE user_id=%s",(proposer.id,)); who=cur.fetchone(); conn.commit(); cur.close(); conn.close()
+    sender=(who[0] or (f"@{who[1]}" if who and who[1] else f"Mixer #{str(proposer.id)[-4:]}")) if who else "Alguém"
+    keyboard=InlineKeyboardMarkup([[InlineKeyboardButton(obter_texto_publico("casamento_botao_aceitar"),callback_data=f"casar|aceitar|{proposal_id}"),InlineKeyboardButton(obter_texto_publico("casamento_botao_recusar"),callback_data=f"casar|recusar|{proposal_id}")]])
+    text=renderizar_template(obter_texto_publico("casamento_proposta"),remetente=esc(sender))
+    try:
+        await _enviar_texto_publico(context.bot,target_id,"casamento_proposta",text,keyboard)
+        await msg.reply_text(obter_texto_publico("casamento_enviada"),parse_mode="HTML")
+    except Exception:
+        await _enviar_texto_publico(context.bot,msg.chat_id,"casamento_proposta",text,keyboard)
+        await msg.reply_text(obter_texto_publico("casamento_fallback"),parse_mode="HTML")
+
+async def cmd_casar(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    msg=update.effective_message; user=update.effective_user
+    if not msg or not user: return
+    alvo=" ".join(context.args).strip()
+    if not alvo and msg.reply_to_message and msg.reply_to_message.from_user:
+        alvo=str(msg.reply_to_message.from_user.id)
+    if not alvo:
+        await msg.reply_text(obter_texto_publico("casamento_uso"),parse_mode="HTML"); return
+    target_id=await _buscar_usuario_perfil(alvo)
+    if not target_id:
+        await msg.reply_text(obter_texto_publico("casamento_nao_encontrada"),parse_mode="HTML"); return
+    await _propor_casamento(update,context,target_id)
+
+async def callback_casamento(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    q=update.callback_query; _,action,proposal_raw=q.data.split("|"); proposal_id=int(proposal_raw)
+    conn=get_db(); cur=conn.cursor(); cur.execute("SELECT proponente_id,destinatario_id,chat_id,status FROM pedidos_casamento WHERE id=%s FOR UPDATE",(proposal_id,)); proposal=cur.fetchone()
+    if not proposal:
+        conn.rollback(); cur.close(); conn.close(); await q.answer(obter_texto_publico("casamento_alert_inexistente"),show_alert=True); return
+    proposer,target,origin_chat,status=proposal
+    if q.from_user.id!=target:
+        conn.rollback(); cur.close(); conn.close(); await q.answer(obter_texto_publico("casamento_alert_nao_destinatario"),show_alert=True); return
+    if status!="pendente":
+        conn.rollback(); cur.close(); conn.close(); await q.answer(obter_texto_publico("casamento_alert_respondida"),show_alert=True); return
+    if action=="recusar":
+        cur.execute("UPDATE pedidos_casamento SET status='recusado' WHERE id=%s",(proposal_id,)); conn.commit(); cur.close(); conn.close()
+        await q.answer(obter_texto_publico("casamento_alert_recusada")); await _editar_resposta_casamento(q,obter_texto_publico("casamento_recusado"))
+        texto=obter_texto_publico("casamento_recusado")
+        chave_texto="casamento_recusado"
+    else:
+        cur.execute("SELECT user_id,casado_com FROM usuarios WHERE user_id=ANY(%s) ORDER BY user_id FOR UPDATE",([proposer,target],)); users=cur.fetchall(); pairs={uid:partner for uid,partner in users}
+        if len(users)<2 or pairs.get(proposer) or pairs.get(target):
+            cur.execute("UPDATE pedidos_casamento SET status='cancelado' WHERE id=%s",(proposal_id,)); conn.commit(); cur.close(); conn.close()
+            await q.answer(obter_texto_publico("casamento_alert_conflito"),show_alert=True); await _editar_resposta_casamento(q,obter_texto_publico("casamento_cancelado")); return
+        a,b=sorted((proposer,target))
+        cur.execute("UPDATE usuarios SET casado_com=CASE WHEN user_id=%s THEN %s ELSE %s END WHERE user_id=ANY(%s)",(proposer,target,proposer,[proposer,target]))
+        cur.execute("INSERT INTO casamentos(usuario_a,usuario_b,chat_id) VALUES(%s,%s,%s)",(a,b,origin_chat))
+        cur.execute("UPDATE pedidos_casamento SET status='aceito' WHERE id=%s",(proposal_id,)); conn.commit(); cur.close(); conn.close()
+        await q.answer(obter_texto_publico("casamento_alert_aceito")); await _editar_resposta_casamento(q,obter_texto_publico("casamento_aceito"))
+        texto=obter_texto_publico("casamento_aceito")
+        chave_texto="casamento_aceito"
+    await _notificar_casamento(context.bot,proposer,target,origin_chat,texto,chave_texto)
+
+async def _notificar_casamento(bot, user_a: int, user_b: int, chat_id: int | None, texto: str, chave_texto: str = "casamento_divorciado"):
+    for uid in {user_a,user_b}:
+        try: await _enviar_texto_publico(bot,uid,chave_texto,texto)
+        except Exception: pass
+    if chat_id and chat_id not in {user_a,user_b}:
+        try: await _enviar_texto_publico(bot,chat_id,chave_texto,texto)
+        except Exception: pass
+
+async def cmd_divorciar(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user=update.effective_user; msg=update.effective_message
+    if not user or not msg: return
+    conn=get_db(); cur=conn.cursor(); cur.execute("SELECT casado_com FROM usuarios WHERE user_id=%s FOR UPDATE",(user.id,)); row=cur.fetchone()
+    partner=row[0] if row else None
+    if not partner:
+        conn.rollback(); cur.close(); conn.close(); await msg.reply_text(obter_texto_publico("casamento_sem_ativo"),parse_mode="HTML"); return
+    a,b=sorted((user.id,partner)); cur.execute("SELECT chat_id FROM casamentos WHERE usuario_a=%s AND usuario_b=%s AND ativo=TRUE ORDER BY id DESC LIMIT 1",(a,b)); marriage=cur.fetchone(); group_chat=marriage[0] if marriage else msg.chat_id
+    cur.execute("UPDATE usuarios SET casado_com=NULL WHERE user_id=ANY(%s)",([user.id,partner],))
+    cur.execute("UPDATE casamentos SET ativo=FALSE,encerrado_em=NOW() WHERE usuario_a=%s AND usuario_b=%s AND ativo=TRUE",(a,b)); conn.commit(); cur.close(); conn.close()
+    texto=obter_texto_publico("casamento_divorciado")
+    await msg.reply_text(texto,parse_mode="HTML")
+    await _notificar_casamento(context.bot,user.id,partner,group_chat,texto,"casamento_divorciado")
+
+async def _renderizar_perfil(user_id: int):
+    conn = get_db(); cur = conn.cursor()
+    cur.execute("""
+        SELECT u.apelido,u.username,u.bio,u.xp,u.musica_favorita,u.casado_com,
+               COALESCE((SELECT SUM(i.quantidade) FROM inventario i WHERE i.user_id=u.user_id),0),
+               fc.id,fc.nome,fc.tier,par.apelido,par.username
+        FROM usuarios u
+        LEFT JOIN cartas fc ON fc.id=u.carta_favorita_id
+        LEFT JOIN usuarios par ON par.user_id=u.casado_com
+        WHERE u.user_id=%s
+    """, (user_id,))
+    row = cur.fetchone(); cur.close(); conn.close()
+    if not row:
+        return None, None
+    apelido, username, bio, xp, musica, parceiro_id, total_cartas, carta_id, carta_nome, carta_tier, parceiro_apelido, parceiro_username = row
+    display = (apelido or "").strip() or (f"@{username}" if username else f"Mixer #{str(user_id)[-4:]}")
+    nivel = int(xp or 0) // 100 + 1
+    progresso = int(xp or 0) % 100
+    nome_parceiro = (parceiro_apelido or (f"@{parceiro_username}" if parceiro_username else "Jogador")) if parceiro_id else None
+    # O bloco <pre> preserva espaços e barras do desenho ASCII no Telegram.
+    parceiro = (
+        "<pre>  /)/)   (\\(\\\n {  . .}  {. .  }\no/💍  ^^ \\</pre>\n"
+        f"<blockquote>Meu coração pertence a <b>{esc(nome_parceiro)}</b></blockquote>"
+        if nome_parceiro else "🫧 Solteiro(a)"
+    )
+    carta = f"{carta_nome} [Tier {carta_tier}]" if carta_nome else "Não definida"
+    carta_tags=_texto_tags([carta_id]) if carta_id else ""
+    texto = renderizar_template(obter_texto_publico("perfil_texto"),
+        display=esc(display), bio=esc(bio.strip() if bio and bio.strip() else "Bio não definida"),
+        cartas=int(total_cartas or 0), nivel=nivel, xp=int(xp or 0), progresso=progresso,
+        musica=esc(musica.strip() if musica and musica.strip() else "Música favorita não definida"),
+        parceiro=parceiro, carta=esc(carta), tags=(f"\n{carta_tags}" if carta_tags else ""))
+    return texto, carta_nome
+
+async def _mostrar_perfil(target, context, user_id: int, permitir_edicao: bool):
+    texto, _ = await _renderizar_perfil(user_id)
+    if texto is None:
+        if hasattr(target, "reply_text"):
+            await target.reply_text("Ainda não encontrei esse perfil. A pessoa precisa iniciar o bot com /start.")
+        else:
+            await target.edit_message_text("Ainda não encontrei esse perfil. A pessoa precisa iniciar o bot com /start.")
+        return
+    if permitir_edicao:
+        markup = InlineKeyboardMarkup([
+            [InlineKeyboardButton("💧 Editar bio", callback_data="perfil|editar|bio"), InlineKeyboardButton("🌱 Música favorita", callback_data="perfil|editar|musica")],
+            [InlineKeyboardButton("🖱 Escolher carta favorita", callback_data="perfil|buscarcarta")],
+            [InlineKeyboardButton("💧 Wishlist", callback_data=f"perfil|wishlist|{user_id}")],
+        ])
+    else:
+        markup = InlineKeyboardMarkup([[InlineKeyboardButton("💧 Ver wishlist", callback_data=f"perfil|wishlist|{user_id}")]])
+    if hasattr(target, "reply_text"):
+        await target.reply_text(texto, parse_mode="HTML", reply_markup=markup)
+    else:
+        await target.edit_message_text(texto, parse_mode="HTML", reply_markup=markup)
+async def cmd_perfil(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    msg = update.effective_message; user = update.effective_user
+    if not msg or not user:
+        return
+    verificar_usuario(user.id, user.username)
+    target_id = user.id
+    identificador = " ".join(context.args).strip()
+    if not identificador and msg.reply_to_message and msg.reply_to_message.from_user:
+        alvo = msg.reply_to_message.from_user
+        target_id = alvo.id
+        verificar_usuario(alvo.id, alvo.username)
+    elif identificador:
+        encontrado = await _buscar_usuario_perfil(identificador)
+        if not encontrado:
+            await msg.reply_text("Não encontrei esse jogador. Ele precisa iniciar o bot com /start.")
+            return
+        target_id = encontrado
+    context.user_data["perfil_visualizado"] = target_id
+    await _mostrar_perfil(msg, context, target_id, target_id == user.id)
+
+async def callback_perfil(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    q = update.callback_query; partes = q.data.split("|")
+    dono = context.user_data.get("perfil_visualizado")
+    if partes[1] == "wishlist":
+        alvo_id = int(partes[2])
+        if dono != alvo_id:
+            await q.answer("Abra o perfil novamente para ver essa wishlist.", show_alert=True); return
+        texto_wl, markup_wl = _montar_wishlist(alvo_id)
+        botoes = markup_wl.inline_keyboard if markup_wl else []
+        botoes.append([InlineKeyboardButton("🔙 Voltar ao perfil", callback_data=f"perfil|voltar|{alvo_id}")])
+        await q.answer()
+        await q.edit_message_text(texto_wl, parse_mode="HTML", reply_markup=InlineKeyboardMarkup(botoes))
+        return
+    if partes[1] == "voltar":
+        alvo_id = int(partes[2])
+        if dono != alvo_id:
+            await q.answer("Abra o perfil novamente para voltar.", show_alert=True); return
+        await q.answer()
+        await _mostrar_perfil(q.message, context, alvo_id, alvo_id == q.from_user.id)
+        return
+    if dono != q.from_user.id:
+        await q.answer("Abra seu próprio /perfil para editar.", show_alert=True); return
+    acao = partes[1]
+    if acao == "cancelar":
+        context.user_data.pop("perfil_pendente", None)
+        await q.answer("Busca cancelada.")
+        await q.edit_message_reply_markup(reply_markup=None)
+        return
+    if acao == "editar":
+        campo = partes[2]
+        context.user_data["perfil_pendente"] = campo
+        await q.answer()
+        prompt = "Envie sua bio (até 160 caracteres). Digite limpar para apagar." if campo == "bio" else "Envie o nome da sua música favorita (até 100 caracteres). Digite limpar para apagar."
+        await q.message.reply_text(prompt)
+        return
+    if acao == "buscarcarta":
+        context.user_data["perfil_pendente"] = "carta_busca"
+        await q.answer()
+        await q.message.reply_text("Digite o nome da carta para pesquisar.")
+        return
+    if acao == "carta":
+        carta_id = int(partes[2]); conn = get_db(); cur = conn.cursor()
+        cur.execute("UPDATE usuarios SET carta_favorita_id=%s WHERE user_id=%s", (carta_id, dono)); conn.commit(); cur.close(); conn.close()
+        await q.answer("Carta favorita atualizada!")
+        await _mostrar_perfil(q.message, context, dono, True)
+
+async def _handler_texto_perfil(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    pendente = context.user_data.get("perfil_pendente"); msg = update.effective_message
+    if not pendente or not msg or not msg.text:
+        return False
+    valor = "" if msg.text.strip().lower() == "limpar" else msg.text.strip()
+    if pendente == "carta_busca":
+        conn = get_db(); cur = conn.cursor()
+        cur.execute("SELECT id,nome,tier FROM cartas WHERE nome ILIKE %s ORDER BY nome,tier,id LIMIT 10", (f"%{valor}%",))
+        rows = cur.fetchall(); cur.close(); conn.close()
+        if not rows:
+            await msg.reply_text("Não encontrei cartas com esse nome. Tente outra busca."); return True
+        botoes = [[InlineKeyboardButton(f"{nome} · Tier {tier}", callback_data=f"perfil|carta|{cid}")] for cid,nome,tier in rows]
+        botoes.append([InlineKeyboardButton("Cancelar", callback_data="perfil|cancelar")])
+        await msg.reply_text("Escolha sua carta favorita:", reply_markup=InlineKeyboardMarkup(botoes))
+        return True
+    limite = 160 if pendente == "bio" else 100
+    if len(valor) > limite:
+        await msg.reply_text(f"O limite é {limite} caracteres. Envie um texto menor."); return True
+    coluna = "bio" if pendente == "bio" else "musica_favorita"
+    conn = get_db(); cur = conn.cursor()
+    cur.execute(f"UPDATE usuarios SET {coluna}=%s WHERE user_id=%s", (valor, update.effective_user.id)); conn.commit(); cur.close(); conn.close()
+    context.user_data.pop("perfil_pendente", None)
+    await msg.reply_text("Perfil atualizado.")
+    await _mostrar_perfil(msg, context, update.effective_user.id, True)
+    return True
+
+async def handler_xp_grupo(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    msg = update.effective_message; user = update.effective_user
+    if not msg or not user or user.is_bot or msg.chat.type not in ("group", "supergroup"):
+        return
+    verificar_usuario(user.id, user.username)
+    conn = get_db(); cur = conn.cursor()
+    cur.execute("UPDATE usuarios SET xp=COALESCE(xp,0)+1,xp_ultimo_em=NOW() WHERE user_id=%s AND (xp_ultimo_em IS NULL OR xp_ultimo_em < NOW()-INTERVAL '1 minute')", (user.id,))
+    conn.commit(); cur.close(); conn.close()
+
+async def cmd_meu_id(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    msg = update.effective_message
+    user = update.effective_user
+    if msg and user:
+        await msg.reply_text(f"Seu ID numérico é: <code>{user.id}</code>", parse_mode="HTML")
+
+# ==========================================
+# SISTEMA DE GIROS (1x, MÚLTIPLO E GASTAR TUDO — 3 NÍVEIS)
+# ==========================================

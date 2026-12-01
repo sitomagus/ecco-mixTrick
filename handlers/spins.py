@@ -1,0 +1,905 @@
+"""Handlers desta área. Serviços comuns são ligados por bot.py no startup."""
+from __future__ import annotations
+
+def bind_namespace(namespace):
+    """Disponibiliza os helpers compartilhados do ponto de entrada."""
+    globals().update({key: value for key, value in namespace.items() if not key.startswith("__")})
+
+__all__ = ["cmd_girar", "_montar_teclado_qtd_giros", "callback_girar_categoria", "callback_girar_subcategoria", "callback_girar_subsubcategoria", "callback_girar_mais_opcoes", "callback_girar_quantidade", "handler_custom_spin_texto", "executar_sorteio", "_processar_giros_core", "_montar_texto_ranking_artista", "cmd_ranking", "callback_ranking_cid"]
+
+async def cmd_girar(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    msg = update.effective_message
+    user = update.effective_user
+    chat = update.effective_chat
+    if not msg or not user or not chat:
+        return
+
+    giros = verificar_usuario(user.id, user.username)
+    apelido_user, _ = obter_apelido(user.id, user.username)
+
+    if giros <= 0:
+        sem_giros_txt = renderizar_template(obter_texto_publico("sem_giros"), apelido=esc(apelido_user))
+        await msg.reply_text(sem_giros_txt, parse_mode="HTML")
+        return
+
+    qtd_preset = 0
+    if context.args:
+        arg0 = context.args[0].strip().lower()
+        if arg0 in ("tudo", "all", "todos", "max"):
+            qtd_preset = giros
+        elif arg0.isdigit():
+            val = int(arg0)
+            if val < 1:
+                await msg.reply_text("⚠️ Escolha pelo menos <b>1</b> giro.", parse_mode="HTML")
+                return
+            if val > giros:
+                await msg.reply_text(
+                    f"⚠️ Você só tem <b>{giros}</b> giros disponíveis no momento!",
+                    parse_mode="HTML"
+                )
+                return
+            qtd_preset = val
+        else:
+            await msg.reply_text(
+                "Uso: <code>/girar</code>, <code>/girar 5</code> ou <code>/girar tudo</code>",
+                parse_mode="HTML"
+            )
+            return
+
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("SELECT id, nome FROM categorias ORDER BY id ASC")
+    categorias = cur.fetchall()
+    cur.close()
+    conn.close()
+
+    botoes = []
+    linha = []
+    for cat_id, cat_nome in categorias:
+        linha.append(InlineKeyboardButton(cat_nome, callback_data=f"rcat|{cat_id}|{qtd_preset}|{user.id}"))
+        if len(linha) == 2:
+            botoes.append(linha)
+            linha = []
+    if linha:
+        botoes.append(linha)
+
+    botoes.append([InlineKeyboardButton("🌐 Mix Aleatório (Tudo)", callback_data=f"rcat|all|{qtd_preset}|{user.id}")])
+
+    texto_menu = renderizar_template(
+        obter_texto_publico("menu_girar"),
+        apelido=esc(apelido_user),
+        giros=giros,
+    )
+    if qtd_preset > 0:
+        texto_menu += f"\n🎯 <i>Quantidade selecionada: <b>{qtd_preset}x</b></i>"
+
+    markup = InlineKeyboardMarkup(botoes)
+
+    try:
+        await msg.reply_text(texto_menu, reply_markup=markup, parse_mode="HTML")
+    except Exception:
+        kwargs = {"chat_id": chat.id, "text": texto_menu, "reply_markup": markup, "parse_mode": "HTML"}
+        thread_id = getattr(msg, "message_thread_id", None)
+        if thread_id:
+            kwargs["message_thread_id"] = thread_id
+        try:
+            await context.bot.send_message(**kwargs)
+        except Exception:
+            await context.bot.send_message(
+                chat_id=chat.id,
+                text="⚠️ Não consegui exibir os botões neste grupo. Verifique se o bot tem permissão para enviar mensagens e usar teclados inline."
+            )
+
+def _montar_teclado_qtd_giros(cat_alvo: str, sub_alvo: str, subsub_alvo: str, giros: int, dono_id: int) -> InlineKeyboardMarkup:
+    botoes = [
+        [
+            InlineKeyboardButton("🎲 1x", callback_data=f"rqtd|{cat_alvo}|{sub_alvo}|{subsub_alvo}|1|{dono_id}"),
+            InlineKeyboardButton(f"🔥 Todos ({giros}x)", callback_data=f"rqtd|{cat_alvo}|{sub_alvo}|{subsub_alvo}|all|{dono_id}"),
+        ]
+    ]
+    extras = []
+    if giros > 3:
+        extras.append(InlineKeyboardButton("🎲 3x", callback_data=f"rqtd|{cat_alvo}|{sub_alvo}|{subsub_alvo}|3|{dono_id}"))
+    if giros > 5:
+        extras.append(InlineKeyboardButton("🎲 5x", callback_data=f"rqtd|{cat_alvo}|{sub_alvo}|{subsub_alvo}|5|{dono_id}"))
+    if giros > 2:
+        extras.append(InlineKeyboardButton("✏️ Escolher qtd", callback_data=f"rqtd|{cat_alvo}|{sub_alvo}|{subsub_alvo}|custom|{dono_id}"))
+    if extras:
+        botoes.append(extras)
+    return InlineKeyboardMarkup(botoes)
+
+async def callback_girar_categoria(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    _, cat_alvo, qtd_str, dono_id_str = query.data.split("|")
+    dono_id = int(dono_id_str)
+    qtd_preset = int(qtd_str)
+
+    if query.from_user.id != dono_id:
+        await query.answer("Esse menu de giro não é seu!", show_alert=True)
+        return
+
+    giros = verificar_usuario(query.from_user.id, query.from_user.username)
+    if giros <= 0:
+        await query.answer("Seus giros acabaram!", show_alert=True)
+        return
+
+    if cat_alvo == "all":
+        if qtd_preset > 0:
+            await executar_sorteio(query, context, cat_id=None, sub_id=None, subsub_id=None, qtd_giros=min(qtd_preset, giros))
+            return
+        if giros == 1:
+            await executar_sorteio(query, context, cat_id=None, sub_id=None, subsub_id=None, qtd_giros=1)
+            return
+        await query.answer()
+        await query.edit_message_text(
+            f"🌐 <b>Mix Aleatório (Tudo)</b>\n🍃 Você tem <b>{giros}</b> giros. Quantos deseja gastar?",
+            reply_markup=_montar_teclado_qtd_giros("all", "all", "all", giros, dono_id),
+            parse_mode="HTML"
+        )
+        return
+
+    cat_id = int(cat_alvo)
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("SELECT COUNT(*) FROM subcategorias WHERE categoria_id = %s", (cat_id,))
+    total_subs = cur.fetchone()[0]
+    cur.execute("SELECT id, nome FROM subcategorias WHERE categoria_id = %s ORDER BY RANDOM() LIMIT 5", (cat_id,))
+    subs = cur.fetchall()
+    cur.execute("SELECT nome FROM categorias WHERE id = %s", (cat_id,))
+    cat_row = cur.fetchone()
+    cur.close()
+    conn.close()
+
+    if not cat_row:
+        await query.answer("Categoria não encontrada.", show_alert=True)
+        return
+
+    if not subs:
+        if qtd_preset > 0:
+            await executar_sorteio(query, context, cat_id=cat_id, sub_id=None, subsub_id=None, qtd_giros=min(qtd_preset, giros))
+            return
+        if giros == 1:
+            await executar_sorteio(query, context, cat_id=cat_id, sub_id=None, subsub_id=None, qtd_giros=1)
+            return
+        await query.answer()
+        await query.edit_message_text(
+            f"💿 <b>{esc(cat_row[0])}</b>\n🍃 Você tem <b>{giros}</b> giros. Quantos deseja gastar?",
+            reply_markup=_montar_teclado_qtd_giros(str(cat_id), "all", "all", giros, dono_id),
+            parse_mode="HTML"
+        )
+        return
+
+    botoes = []
+    linha = []
+    for sub_id, sub_nome in subs:
+        linha.append(InlineKeyboardButton(sub_nome, callback_data=f"rsub|{cat_id}|{sub_id}|{qtd_preset}|{dono_id}"))
+        if len(linha) == 2:
+            botoes.append(linha)
+            linha = []
+    if linha:
+        botoes.append(linha)
+
+    botoes.append([InlineKeyboardButton(f"🌐 Todos de {cat_row[0]}", callback_data=f"rsub|{cat_id}|all|{qtd_preset}|{dono_id}")])
+    if False and total_subs > 5:
+        botoes.append([InlineKeyboardButton("🔀 Ver outras 5 opções", callback_data=f"rmore|sub|{cat_id}|{qtd_preset}|{dono_id}")])
+
+    await query.answer()
+    await query.edit_message_text(
+        f"💿 <b>{esc(cat_row[0])}</b> — Escolha a subcategoria:",
+        reply_markup=InlineKeyboardMarkup(botoes),
+        parse_mode="HTML"
+    )
+
+async def callback_girar_subcategoria(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    _, cat_id_str, sub_alvo, qtd_str, dono_id_str = query.data.split("|")
+    dono_id = int(dono_id_str)
+    qtd_preset = int(qtd_str)
+
+    if query.from_user.id != dono_id:
+        await query.answer("Esse menu de giro não é seu!", show_alert=True)
+        return
+
+    giros = verificar_usuario(query.from_user.id, query.from_user.username)
+    if giros <= 0:
+        await query.answer("Seus giros acabaram!", show_alert=True)
+        return
+
+    cat_id = int(cat_id_str)
+
+    if sub_alvo == "all":
+        if qtd_preset > 0:
+            await executar_sorteio(query, context, cat_id=cat_id, sub_id=None, subsub_id=None, qtd_giros=min(qtd_preset, giros))
+            return
+        if giros == 1:
+            await executar_sorteio(query, context, cat_id=cat_id, sub_id=None, subsub_id=None, qtd_giros=1)
+            return
+        await query.answer()
+        await query.edit_message_text(
+            f"🍃 Você tem <b>{giros}</b> giros disponíveis. Quantos deseja gastar agora?",
+            reply_markup=_montar_teclado_qtd_giros(cat_id_str, "all", "all", giros, dono_id),
+            parse_mode="HTML"
+        )
+        return
+
+    sub_id = int(sub_alvo)
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("SELECT nome FROM categorias WHERE id = %s", (cat_id,))
+    r_cat = cur.fetchone()
+    cur.execute("SELECT nome FROM subcategorias WHERE id = %s", (sub_id,))
+    r_sub = cur.fetchone()
+    cur.execute("SELECT COUNT(*) FROM subsubcategorias WHERE subcategoria_id = %s", (sub_id,))
+    total_grupos = cur.fetchone()[0]
+    cur.execute("SELECT id, nome FROM subsubcategorias WHERE subcategoria_id = %s ORDER BY RANDOM() LIMIT 5", (sub_id,))
+    subsubs = cur.fetchall()
+    cur.close()
+    conn.close()
+
+    if subsubs:
+        cat_nome = r_cat[0] if r_cat else ""
+        sub_nome = r_sub[0] if r_sub else ""
+        botoes = []
+        linha = []
+        for subsub_id, subsub_nome in subsubs:
+            linha.append(InlineKeyboardButton(subsub_nome, callback_data=f"rsubsub|{cat_id}|{sub_id}|{subsub_id}|{qtd_preset}|{dono_id}"))
+            if len(linha) == 2:
+                botoes.append(linha)
+                linha = []
+        if linha:
+            botoes.append(linha)
+
+        botoes.append([InlineKeyboardButton(f"🌐 Todos de {sub_nome}", callback_data=f"rsubsub|{cat_id}|{sub_id}|all|{qtd_preset}|{dono_id}")])
+        if False and total_grupos > 5:
+            botoes.append([InlineKeyboardButton("🔀 Ver outros 5 grupos", callback_data=f"rmore|group|{cat_id}|{sub_id}|{qtd_preset}|{dono_id}")])
+
+        await query.answer()
+        await query.edit_message_text(
+            f"💿 <b>{esc(cat_nome)} • {esc(sub_nome)}</b> — Escolha o grupo / seção:",
+            reply_markup=InlineKeyboardMarkup(botoes),
+            parse_mode="HTML"
+        )
+        return
+
+    if qtd_preset > 0:
+        await executar_sorteio(query, context, cat_id=cat_id, sub_id=sub_id, subsub_id=None, qtd_giros=min(qtd_preset, giros))
+        return
+
+    if giros == 1:
+        await executar_sorteio(query, context, cat_id=cat_id, sub_id=sub_id, subsub_id=None, qtd_giros=1)
+        return
+
+    await query.answer()
+    await query.edit_message_text(
+        f"🍃 Você tem <b>{giros}</b> giros disponíveis. Quantos deseja gastar agora?",
+        reply_markup=_montar_teclado_qtd_giros(cat_id_str, sub_alvo, "all", giros, dono_id),
+        parse_mode="HTML"
+    )
+
+async def callback_girar_subcategoria(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query=update.callback_query; _,cat_s,sub_s,qtd_s,owner_s=query.data.split("|")
+    owner=int(owner_s); preset=int(qtd_s)
+    if query.from_user.id!=owner:
+        await query.answer("Esse menu de giro não é seu!",show_alert=True); return
+    giros=verificar_usuario(owner,query.from_user.username)
+    if giros<=0:
+        await query.answer("Seus giros acabaram!",show_alert=True); return
+    cat_id=None if cat_s=="all" else int(cat_s)
+    sub_id=None if sub_s=="all" else int(sub_s)
+    if preset>0:
+        await executar_sorteio(query,context,cat_id=cat_id,sub_id=sub_id,subsub_id=None,qtd_giros=min(preset,giros)); return
+    if giros==1:
+        await executar_sorteio(query,context,cat_id=cat_id,sub_id=sub_id,subsub_id=None,qtd_giros=1); return
+    await query.answer()
+    await query.edit_message_text(
+        f"Você tem <b>{giros}</b> giros disponíveis. Quantos deseja gastar em {('toda a categoria' if sub_id is None else 'toda a subcategoria')}?",
+        reply_markup=_montar_teclado_qtd_giros(cat_s,sub_s,"all",giros,owner),parse_mode="HTML")
+
+async def callback_girar_subsubcategoria(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    _, cat_id_str, sub_id_str, subsub_alvo, qtd_str, dono_id_str = query.data.split("|")
+    dono_id = int(dono_id_str)
+    qtd_preset = int(qtd_str)
+
+    if query.from_user.id != dono_id:
+        await query.answer("Esse menu de giro não é seu!", show_alert=True)
+        return
+
+    giros = verificar_usuario(query.from_user.id, query.from_user.username)
+    if giros <= 0:
+        await query.answer("Seus giros acabaram!", show_alert=True)
+        return
+
+    cat_id = int(cat_id_str)
+    sub_id = int(sub_id_str)
+    subsub_id = None if subsub_alvo == "all" else int(subsub_alvo)
+
+    if qtd_preset > 0:
+        await executar_sorteio(query, context, cat_id=cat_id, sub_id=sub_id, subsub_id=subsub_id, qtd_giros=min(qtd_preset, giros))
+        return
+
+    if giros == 1:
+        await executar_sorteio(query, context, cat_id=cat_id, sub_id=sub_id, subsub_id=subsub_id, qtd_giros=1)
+        return
+
+    await query.answer()
+    await query.edit_message_text(
+        f"🍃 Você tem <b>{giros}</b> giros disponíveis. Quantos deseja gastar agora?",
+        reply_markup=_montar_teclado_qtd_giros(cat_id_str, sub_id_str, subsub_alvo, giros, dono_id),
+        parse_mode="HTML"
+    )
+
+async def callback_girar_mais_opcoes(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    partes = query.data.split("|")
+    tipo = partes[1]
+    if tipo == "sub":
+        _, _, cat_str, qtd_str, dono_str = partes
+        cat_id, qtd, dono_id = int(cat_str), int(qtd_str), int(dono_str)
+        if query.from_user.id != dono_id:
+            await query.answer("Esse menu de giro não é seu!", show_alert=True)
+            return
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute("SELECT nome FROM categorias WHERE id = %s", (cat_id,))
+        cat = cur.fetchone()
+        cur.execute("SELECT COUNT(*) FROM subcategorias WHERE categoria_id = %s", (cat_id,))
+        total = cur.fetchone()[0]
+        cur.execute("SELECT id, nome FROM subcategorias WHERE categoria_id = %s ORDER BY RANDOM() LIMIT 5", (cat_id,))
+        itens = cur.fetchall()
+        cur.close()
+        conn.close()
+        botoes = []
+        linha = []
+        for sid, nome in itens:
+            linha.append(InlineKeyboardButton(nome, callback_data=f"rsub|{cat_id}|{sid}|{qtd}|{dono_id}"))
+            if len(linha) == 2:
+                botoes.append(linha)
+                linha = []
+        if linha:
+            botoes.append(linha)
+        botoes.append([InlineKeyboardButton(f"🌐 Todos de {cat[0]}", callback_data=f"rsub|{cat_id}|all|{qtd}|{dono_id}")])
+        if False and total > 5:
+            botoes.append([InlineKeyboardButton("🔀 Ver outras 5 opções", callback_data=f"rmore|sub|{cat_id}|{qtd}|{dono_id}")])
+        await query.answer()
+        await query.edit_message_reply_markup(reply_markup=InlineKeyboardMarkup(botoes))
+        return
+
+    _, _, cat_str, sub_str, qtd_str, dono_str = partes
+    cat_id, sub_id, qtd, dono_id = int(cat_str), int(sub_str), int(qtd_str), int(dono_str)
+    if query.from_user.id != dono_id:
+        await query.answer("Esse menu de giro não é seu!", show_alert=True)
+        return
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("SELECT nome FROM subcategorias WHERE id = %s", (sub_id,))
+    sub = cur.fetchone()
+    cur.execute("SELECT COUNT(*) FROM subsubcategorias WHERE subcategoria_id = %s", (sub_id,))
+    total = cur.fetchone()[0]
+    cur.execute("SELECT id, nome FROM subsubcategorias WHERE subcategoria_id = %s ORDER BY RANDOM() LIMIT 5", (sub_id,))
+    itens = cur.fetchall()
+    cur.close()
+    conn.close()
+    botoes = []
+    linha = []
+    for ssid, nome in itens:
+        linha.append(InlineKeyboardButton(nome, callback_data=f"rsubsub|{cat_id}|{sub_id}|{ssid}|{qtd}|{dono_id}"))
+        if len(linha) == 2:
+            botoes.append(linha)
+            linha = []
+    if linha:
+        botoes.append(linha)
+    botoes.append([InlineKeyboardButton(f"🌐 Todos de {sub[0]}", callback_data=f"rsubsub|{cat_id}|{sub_id}|all|{qtd}|{dono_id}")])
+    if False and total > 5:
+        botoes.append([InlineKeyboardButton("🔀 Ver outros 5 grupos", callback_data=f"rmore|group|{cat_id}|{sub_id}|{qtd}|{dono_id}")])
+    await query.answer()
+    await query.edit_message_reply_markup(reply_markup=InlineKeyboardMarkup(botoes))
+
+async def callback_girar_quantidade(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    _, cat_alvo, sub_alvo, subsub_alvo, qtd_modo, dono_id_str = query.data.split("|")
+    dono_id = int(dono_id_str)
+
+    if query.from_user.id != dono_id:
+        await query.answer("Esse menu de giro não é seu!", show_alert=True)
+        return
+
+    giros = verificar_usuario(query.from_user.id, query.from_user.username)
+    if giros <= 0:
+        await query.answer("Seus giros acabaram!", show_alert=True)
+        return
+
+    cat_id = None if cat_alvo == "all" else int(cat_alvo)
+    sub_id = None if sub_alvo == "all" else int(sub_alvo)
+    subsub_id = None if subsub_alvo == "all" else int(subsub_alvo)
+
+    if qtd_modo == "custom":
+        await query.answer()
+        chat_id = query.message.chat_id
+        pending = context.bot_data.setdefault("custom_spin", {})
+        pending[(chat_id, dono_id)] = {
+            "cat_id": cat_id,
+            "sub_id": sub_id,
+            "subsub_id": subsub_id,
+            "menu_msg": query.message,
+        }
+        await query.edit_message_text(
+            f"✏️ Digite no chat <b>quantos giros</b> deseja gastar (de <b>1</b> a <b>{giros}</b>):",
+            parse_mode="HTML"
+        )
+        return
+
+    qtd_giros = giros if qtd_modo == "all" else min(int(qtd_modo), giros)
+    await executar_sorteio(query, context, cat_id=cat_id, sub_id=sub_id, subsub_id=subsub_id, qtd_giros=qtd_giros)
+
+async def handler_custom_spin_texto(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Recebe o número digitado quando o jogador escolhe 'Escolher qtd' no /girar."""
+    msg = update.effective_message
+    user = update.effective_user
+    chat = update.effective_chat
+    if not msg or not user or not chat or not msg.text:
+        return
+
+    pending = context.bot_data.get("custom_spin", {})
+    chave = (chat.id, user.id)
+    if chave not in pending:
+        return
+
+    txt = msg.text.strip().lower()
+    giros = verificar_usuario(user.id, user.username)
+
+    if txt in ("cancelar", "sair"):
+        pending.pop(chave, None)
+        await msg.reply_text("❌ Seleção de giros cancelada.")
+        return
+
+    if txt in ("tudo", "all", "todos", "max"):
+        qtd = giros
+    elif txt.isdigit():
+        qtd = int(txt)
+    else:
+        await msg.reply_text(f"⚠️ Digite apenas um número de <b>1</b> a <b>{giros}</b> (ou <code>cancelar</code>).", parse_mode="HTML")
+        return
+
+    if qtd < 1 or qtd > giros:
+        await msg.reply_text(
+            f"⚠️ Quantidade inválida! Seu limite atual é de <b>{giros}</b> giros. Digite um número entre <b>1</b> e <b>{giros}</b>:",
+            parse_mode="HTML"
+        )
+        return
+
+    dados = pending.pop(chave)
+    await _processar_giros_core(
+        user=user,
+        chat_id=chat.id,
+        thread_id=getattr(msg, "message_thread_id", None),
+        reply_anchor=msg,
+        menu_message=dados.get("menu_msg"),
+        bot=context.bot,
+        cat_id=dados["cat_id"],
+        sub_id=dados["sub_id"],
+        subsub_id=dados.get("subsub_id"),
+        qtd_giros=qtd,
+        query=None,
+    )
+
+async def executar_sorteio(query, context: ContextTypes.DEFAULT_TYPE, cat_id=None, sub_id=None, subsub_id=None, qtd_giros: int = 1, event_id=None):
+    await _processar_giros_core(
+        user=query.from_user,
+        chat_id=query.message.chat_id,
+        thread_id=getattr(query.message, "message_thread_id", None),
+        reply_anchor=query.message,
+        menu_message=query.message,
+        bot=context.bot,
+        cat_id=cat_id,
+        sub_id=sub_id,
+        subsub_id=subsub_id,
+        qtd_giros=qtd_giros,
+        event_id=event_id,
+        query=query,
+    )
+
+async def _processar_giros_core(
+    user,
+    chat_id: int,
+    thread_id,
+    reply_anchor,
+    menu_message,
+    bot,
+    cat_id=None,
+    sub_id=None,
+    subsub_id=None,
+    qtd_giros: int = 1,
+    event_id=None,
+    query=None,
+):
+    if user.id in GIROS_EM_ANDAMENTO:
+        if query:
+            await query.answer("Aguarde o giro atual terminar!", show_alert=True)
+        return
+
+    GIROS_EM_ANDAMENTO.add(user.id)
+    try:
+        giros = verificar_usuario(user.id, user.username)
+        apelido_user, _ = obter_apelido(user.id, user.username)
+
+        if giros <= 0:
+            sem_giros_txt = renderizar_template(obter_texto_publico("sem_giros"), apelido=esc(apelido_user))
+            if query:
+                await query.answer("Seus giros acabaram!", show_alert=True)
+            if menu_message:
+                try:
+                    await menu_message.edit_text(sem_giros_txt, parse_mode="HTML")
+                except Exception:
+                    pass
+            return
+
+        qtd_efetiva = max(1, min(qtd_giros, giros))
+
+        conn = get_db()
+        cur = conn.cursor()
+
+        sql_base = """
+            SELECT c.id, c.nome, cat.id, cat.nome, sub.id, sub.nome, subsub.id, subsub.nome,
+                   c.tier, c.peso_drop, c.file_id, c.media_type
+            FROM cartas c
+            JOIN categorias cat ON c.categoria_id = cat.id
+            LEFT JOIN subcategorias sub ON c.subcategoria_id = sub.id
+            LEFT JOIN subsubcategorias subsub ON c.subsubcategoria_id = subsub.id
+        """
+        if cat_id is None:
+            cur.execute(sql_base)
+        elif sub_id is None:
+            cur.execute(sql_base + " WHERE c.categoria_id = %s", (cat_id,))
+        elif subsub_id is None:
+            cur.execute(sql_base + " WHERE c.categoria_id = %s AND c.subcategoria_id = %s", (cat_id, sub_id))
+        else:
+            cur.execute(
+                sql_base + " WHERE c.categoria_id = %s AND c.subcategoria_id = %s AND c.subsubcategoria_id = %s",
+                (cat_id, sub_id, subsub_id)
+            )
+
+        if event_id is not None:
+            if cat_id is None:
+                cur.execute(sql_base + " WHERE c.event_id = %s", (event_id,))
+            elif sub_id is None:
+                cur.execute(sql_base + " WHERE c.event_id = %s AND c.categoria_id = %s", (event_id, cat_id))
+            elif subsub_id is None:
+                cur.execute(sql_base + " WHERE c.event_id = %s AND c.categoria_id = %s AND c.subcategoria_id = %s", (event_id, cat_id, sub_id))
+            else:
+                cur.execute(sql_base + " WHERE c.event_id = %s AND c.categoria_id = %s AND c.subcategoria_id = %s AND c.subsubcategoria_id = %s", (event_id, cat_id, sub_id, subsub_id))
+
+        cartas = cur.fetchall()
+        if not cartas:
+            if query:
+                await query.answer("Ainda não há cartas cadastradas aqui.", show_alert=True)
+            else:
+                await reply_anchor.reply_text("Ainda não há cartas cadastradas nessa categoria.")
+            cur.close()
+            conn.close()
+            return
+
+        if query:
+            await query.answer()
+
+        cartas_ss_plus = [c for c in cartas if c[8] == 6]
+        cartas_normais = [c for c in cartas if c[8] != 6]
+        if cartas_normais:
+            sorteadas = []
+            for _ in range(qtd_efetiva):
+                if cartas_ss_plus and random.random() < CHANCE_SS_PLUS:
+                    sorteadas.append(random.choice(cartas_ss_plus))
+                else:
+                    sorteadas.append(random.choices(cartas_normais, weights=[c[9] for c in cartas_normais], k=1)[0])
+        else:
+            sorteadas = random.choices(cartas_ss_plus or cartas, weights=[c[9] for c in (cartas_ss_plus or cartas)], k=qtd_efetiva)
+
+        cur.execute("UPDATE usuarios SET giros_restantes = giros_restantes - %s WHERE user_id = %s", (qtd_efetiva, user.id))
+
+        # Agrupa as cartas sorteadas para atualizar o inventário em poucas queries
+        mapa_cartas = {c[0]: c for c in cartas}
+        contagem_sorteio = Counter(c[0] for c in sorteadas)
+        tags_por_carta = _tags_por_carta(list(contagem_sorteio.keys()))
+
+        cur.execute(
+            "SELECT id, carta_id, quantidade FROM inventario WHERE user_id = %s AND carta_id = ANY(%s)",
+            (user.id, list(contagem_sorteio.keys()))
+        )
+        inv_atual = {cid: (inv_id, qtd) for inv_id, cid, qtd in cur.fetchall()}
+
+        status_por_carta = {}
+        for cid, ganhas in contagem_sorteio.items():
+            if cid in inv_atual:
+                inv_id, qtd_antiga = inv_atual[cid]
+                nova_qtd = qtd_antiga + ganhas
+                cur.execute("UPDATE inventario SET quantidade = %s WHERE id = %s", (nova_qtd, inv_id))
+                status_por_carta[cid] = {"qtd_total": nova_qtd, "eh_nova": False}
+            else:
+                cur.execute(
+                    "INSERT INTO inventario (user_id, carta_id, quantidade) VALUES (%s, %s, %s)",
+                    (user.id, cid, ganhas)
+                )
+                status_por_carta[cid] = {"qtd_total": ganhas, "eh_nova": True}
+
+        giros_restantes = giros - qtd_efetiva
+        rodape_txt = renderizar_template(
+            obter_texto_publico("giro_rodape"),
+            apelido=esc(apelido_user),
+            qtd_giros=qtd_efetiva,
+            giros_restantes=giros_restantes,
+        )
+
+        if qtd_efetiva == 1:
+            c_tuple = sorteadas[0]
+            (
+                carta_id, nome_carta, cid_cat, nome_cat, cid_sub, nome_sub,
+                cid_subsub, nome_subsub, tier, _, file_id, media_type
+            ) = c_tuple
+            st = status_por_carta[carta_id]
+
+            cur.execute("""
+                SELECT COUNT(DISTINCT c.tier)
+                FROM inventario i
+                JOIN cartas c ON i.carta_id = c.id
+                WHERE i.user_id = %s AND LOWER(c.nome) = LOWER(%s)
+            """, (user.id, nome_carta))
+            tiers_obtidos = cur.fetchone()[0]
+
+            cur.execute("SELECT COUNT(*) FROM cartas WHERE LOWER(nome) = LOWER(%s)", (nome_carta,))
+            tiers_cadastrados = cur.fetchone()[0]
+
+            conn.commit()
+            cur.close()
+            conn.close()
+
+            tier_info = TIERS_CONFIG[tier]
+            tier_emoji = obter_emoji_tier(tier)
+            cat_codigo, local_str = formatar_local_carta(
+                cid_cat, nome_cat, cid_sub, nome_sub, cid_subsub, nome_subsub
+            )
+
+            legenda = renderizar_template(
+                obter_texto_publico("giro_resultado"),
+                apelido=esc(apelido_user),
+                carta_id=carta_id,
+                nome=esc(nome_carta),
+                tier_emoji=tier_emoji,
+                tier_curto=tier_info["curto"],
+                tier_nome=tier_info["nome"],
+                cat_codigo=cat_codigo,
+                local=local_str,
+                qtd=st["qtd_total"],
+                tiers_obtidos=tiers_obtidos,
+                tiers_cadastrados=tiers_cadastrados,
+                giros_restantes=giros_restantes,
+            )
+            if tier == 6:
+                legenda += "\n\n💠 <b>SS+ ultra raro!</b> Você pode vender esta carta na loja por <b>1.000 EccoCoins</b>."
+
+            tags_text=_texto_tags([carta_id],tags_por_carta)
+            if tags_text: legenda += "\n"+tags_text
+            await enviar_midia_carta(reply_anchor, file_id, media_type, legenda, bot=bot)
+            await enviar_texto_seguro(chat_id, rodape_txt, bot, thread_id=thread_id)
+        else:
+            conn.commit()
+            cur.close()
+            conn.close()
+
+            destaque_tuple = max(sorteadas, key=lambda x: x[8])
+            d_id, d_nome, _, _, _, _, _, _, d_tier, _, d_file, d_media = destaque_tuple
+            destaque_emoji = obter_emoji_tier(d_tier)
+            destaque_info = TIERS_CONFIG[d_tier]
+
+            cabecalho = renderizar_template(
+                obter_texto_publico("giro_multi"),
+                apelido=esc(apelido_user),
+                qtd_giros=qtd_efetiva,
+                giros_restantes=giros_restantes,
+            )
+
+            linhas = [
+                cabecalho,
+                f"\n🌟 <b>Destaque:</b> {destaque_emoji} <b>#{d_id} {esc(d_nome)}</b> <i>[{destaque_info['curto']}]</i>\n",
+            ]
+
+            for cid, vezes in contagem_sorteio.items():
+                _, c_nome, _, _, _, _, _, _, c_tier, _, _, _ = mapa_cartas[cid]
+                st = status_por_carta[cid]
+                em = obter_emoji_tier(c_tier)
+                t_c = TIERS_CONFIG[c_tier]["curto"]
+                tag_nova = " 🆕" if st["eh_nova"] else f" (total: {st['qtd_total']}x)"
+                vezes_txt = f" <b>+{vezes}x</b>" if vezes > 1 else ""
+                linhas.append(renderizar_template(
+                    obter_texto_publico("giro_multi_item"),
+                    tier_emoji=em,
+                    carta_id=cid,
+                    nome=esc(c_nome),
+                    tier_curto=t_c,
+                    vezes_txt=vezes_txt,
+                    tag_nova=tag_nova,
+                ))
+                tags_text=_texto_tags([cid],tags_por_carta)
+                if tags_text: linhas.append(tags_text)
+                if c_tier == 6:
+                    linhas.append("💠 <b>SS+ ultra raro!</b> Cada carta SS+ pode ser vendida por <b>1.000 EccoCoins</b> na loja.")
+
+            legenda = "\n".join(linhas)
+            legenda_resultado = legenda
+            if len(legenda_resultado) > 1000:
+                compacto = linhas[:2]
+                usados = sum(len(item) + 1 for item in compacto)
+                omitidos = 0
+                itens = linhas[2:]
+                for indice, item in enumerate(itens):
+                    if usados + len(item) + 1 > 940:
+                        omitidos = len(itens) - indice
+                        break
+                    compacto.append(item)
+                    usados += len(item) + 1
+                if omitidos:
+                    compacto.append(f"<i>… e mais {omitidos} resultado(s)</i>")
+                legenda_resultado = "\n".join(compacto)
+            await enviar_midia_carta(reply_anchor, d_file, d_media, legenda_resultado, bot=bot)
+            await enviar_texto_seguro(chat_id, rodape_txt, bot, thread_id=thread_id)
+
+        if menu_message:
+            try:
+                await menu_message.delete()
+            except Exception:
+                pass
+    finally:
+        GIROS_EM_ANDAMENTO.discard(user.id)
+
+# ==========================================
+# RANKING DE USUÁRIOS POR ARTISTA / PERSONAGEM
+# ==========================================
+def _montar_texto_ranking_artista(nome_oficial: str, caller_id: int) -> str:
+    conn = get_db()
+    cur = conn.cursor()
+
+    cur.execute("""
+        SELECT cat.nome, sub.nome, subsub.nome, COUNT(*)
+        FROM cartas c
+        JOIN categorias cat ON c.categoria_id = cat.id
+        LEFT JOIN subcategorias sub ON c.subcategoria_id = sub.id
+        LEFT JOIN subsubcategorias subsub ON c.subsubcategoria_id = subsub.id
+        WHERE LOWER(c.nome) = LOWER(%s)
+        GROUP BY cat.nome, sub.nome, subsub.nome
+        LIMIT 1
+    """, (nome_oficial,))
+    meta = cur.fetchone()
+    cat_nome, sub_nome, subsub_nome, total_tiers_artista = meta if meta else ("", None, None, 5)
+
+    cur.execute("""
+        SELECT
+            u.user_id,
+            u.username,
+            u.apelido,
+            COUNT(DISTINCT c.tier) AS tiers_unicos,
+            MAX(c.tier) AS maior_tier,
+            SUM(i.quantidade) AS total_cartas
+        FROM inventario i
+        JOIN cartas c ON i.carta_id = c.id
+        JOIN usuarios u ON i.user_id = u.user_id
+        WHERE LOWER(c.nome) = LOWER(%s) AND i.quantidade > 0
+        GROUP BY u.user_id, u.username, u.apelido
+        ORDER BY tiers_unicos DESC, maior_tier DESC, total_cartas DESC, u.user_id ASC
+    """, (nome_oficial,))
+    ranking = cur.fetchall()
+    cur.close()
+    conn.close()
+
+    _, local_str = formatar_local_carta(0, cat_nome, None, sub_nome, None, subsub_nome)
+    linhas = [
+        f"🏆 <b>Ranking — {esc(nome_oficial)}</b> <i>({local_str})</i>\n"
+    ]
+
+    if not ranking:
+        linhas.append("<i>Nenhum jogador desbloqueou cartas desse artista/personagem ainda.</i>")
+        return "\n".join(linhas)
+
+    medalhas = {1: "🥇", 2: "🥈", 3: "🥉"}
+    pos_caller = None
+
+    for idx, (uid, uname, apelido_db, tiers_unicos, maior_tier, total_cartas) in enumerate(ranking, start=1):
+        if uid == caller_id:
+            pos_caller = (idx, tiers_unicos, total_cartas)
+        if idx > 10:
+            continue
+
+        if apelido_db and apelido_db.strip():
+            nome_exib = apelido_db.strip()
+        elif uname:
+            nome_exib = f"@{uname}"
+        else:
+            nome_exib = f"Mixer #{str(uid)[-4:]}"
+
+        prefixo = medalhas.get(idx, f"<b>{idx}.</b>")
+        coroa = " 💠" if (tiers_unicos == total_tiers_artista and total_tiers_artista >= 5) else ""
+        linhas.append(
+            f"{prefixo} <b>{esc(nome_exib)}</b> — <b>{tiers_unicos}/{total_tiers_artista}</b> tiers "
+            f"<i>({total_cartas} {'carta' if total_cartas == 1 else 'cartas'})</i>{coroa}"
+        )
+
+    if pos_caller and pos_caller[0] > 10:
+        linhas.append(
+            f"\n📍 <b>Sua posição:</b> #{pos_caller[0]} — {pos_caller[1]}/{total_tiers_artista} tiers ({pos_caller[2]} cartas)"
+        )
+
+    return "\n".join(linhas)
+
+async def cmd_ranking(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    msg = update.effective_message
+    user = update.effective_user
+    if not msg or not user:
+        return
+
+    verificar_usuario(user.id, user.username)
+    busca = " ".join(context.args).strip()
+
+    if not busca:
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute("SELECT MIN(id), MIN(nome) FROM cartas GROUP BY LOWER(nome) ORDER BY RANDOM() LIMIT 6")
+        sugestoes = cur.fetchall()
+        cur.close()
+        conn.close()
+
+        botoes = []
+        linha = []
+        for cid, anome in sugestoes:
+            linha.append(InlineKeyboardButton(f"🏆 {anome}", callback_data=f"rank_cid|{cid}"))
+            if len(linha) == 2:
+                botoes.append(linha)
+                linha = []
+        if linha:
+            botoes.append(linha)
+
+        await msg.reply_text(
+            "🏆 <b>Ranking por Artista / Personagem</b>\n\n"
+            "Uso: <code>/ranking nome</code> (ex: <code>/ranking kuru</code>)\n"
+            "Ou toque em uma sugestão abaixo:",
+            reply_markup=InlineKeyboardMarkup(botoes) if botoes else None,
+            parse_mode="HTML"
+        )
+        return
+
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("SELECT nome FROM cartas WHERE LOWER(nome) = LOWER(%s) LIMIT 1", (busca,))
+    row = cur.fetchone()
+    if not row:
+        cur.execute("SELECT nome FROM cartas WHERE LOWER(nome) LIKE LOWER(%s) ORDER BY nome ASC LIMIT 1", (f"%{busca}%",))
+        row = cur.fetchone()
+    cur.close()
+    conn.close()
+
+    if not row:
+        await msg.reply_text("Nenhum artista/personagem encontrado com esse nome.")
+        return
+
+    texto = _montar_texto_ranking_artista(row[0], user.id)
+    await msg.reply_text(texto, parse_mode="HTML")
+
+async def callback_ranking_cid(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    cid = int(query.data.split("|")[1])
+
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("SELECT nome FROM cartas WHERE id = %s", (cid,))
+    row = cur.fetchone()
+    cur.close()
+    conn.close()
+
+    if not row:
+        await query.answer("Artista não encontrado.", show_alert=True)
+        return
+
+    await query.answer()
+    texto = _montar_texto_ranking_artista(row[0], query.from_user.id)
+    await query.message.reply_text(texto, parse_mode="HTML")
+
+# ==========================================
+# CATÁLOGO EM TEXTO COM BOTÕES E PAGINAÇÃO (/catalogo — 3 NÍVEIS)
+# ==========================================
