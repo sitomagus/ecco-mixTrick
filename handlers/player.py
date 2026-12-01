@@ -17,11 +17,27 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     apelido, tem_apelido = obter_apelido(user.id, user.username)
 
     dica_apelido = (
-        "\n\n💡 <i>Dica: use <code>/apelido SeuNome</code> para personalizar como seu nome aparece nas cartas.</i>"
+        "\n\n⚠️ <b>Antes de girar, escolha seu apelido único:</b> use <code>/apelido SeuNome</code>."
         if not tem_apelido else ""
     )
 
     template_start = obter_texto_publico("start_texto")
+    # O texto público pode ter sido salvo com o apelido de quem o editou escrito
+    # literalmente. Preserve a personalização, mas mantenha a linha do jogador dinâmica.
+    template_start, qtd_linhas_jogador = re.subn(
+        r"(?im)^([^\n]*Jogador(?:</b>|\*\*)?\s*:(?:</b>|\*\*)?\s*).*$",
+        r"\1{apelido}",
+        template_start,
+        count=1,
+    )
+    if not qtd_linhas_jogador:
+        linhas = template_start.splitlines()
+        pos = 1 if linhas else 0
+        linhas.insert(pos, "🫧 Jogador: <b>{apelido}</b>")
+        template_start = "\n".join(linhas)
+    if not re.search(r"(?<![\w/])/comandos(?!\w)", template_start, re.IGNORECASE):
+        template_start += "\n• /comandos — Ver todos os comandos disponíveis"
+
     texto = renderizar_template(
         template_start,
         apelido=esc(apelido),

@@ -15,7 +15,13 @@ async def cmd_girar(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     giros = verificar_usuario(user.id, user.username)
-    apelido_user, _ = obter_apelido(user.id, user.username)
+    apelido_user, tem_apelido = obter_apelido(user.id, user.username)
+    if not tem_apelido:
+        await msg.reply_text(
+            "⚠️ Para girar, primeiro defina seu apelido único com <code>/apelido SeuNome</code>.",
+            parse_mode="HTML",
+        )
+        return
 
     if giros <= 0:
         sem_giros_txt = renderizar_template(obter_texto_publico("sem_giros"), apelido=esc(apelido_user))
@@ -521,7 +527,14 @@ async def _processar_giros_core(
     GIROS_EM_ANDAMENTO.add(user.id)
     try:
         giros = verificar_usuario(user.id, user.username)
-        apelido_user, _ = obter_apelido(user.id, user.username)
+        apelido_user, tem_apelido = obter_apelido(user.id, user.username)
+        if not tem_apelido:
+            aviso = "⚠️ Para girar, primeiro defina seu apelido único com <code>/apelido SeuNome</code>."
+            if query:
+                await query.answer("Defina seu apelido antes de girar.", show_alert=True)
+            elif reply_anchor:
+                await reply_anchor.reply_text(aviso, parse_mode="HTML")
+            return
 
         if giros <= 0:
             sem_giros_txt = renderizar_template(obter_texto_publico("sem_giros"), apelido=esc(apelido_user))

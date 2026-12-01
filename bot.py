@@ -74,12 +74,13 @@ CHANCE_SS_PLUS = 0.0001
 
 TEXTOS_PADRAO = {
     "start_texto": (
-        "🌐 <b>Ecco-Mix Trick</b>\n"
+        "🤩 <b>Ecco-Mix Trick</b>\n"
         "🫧 Jogador: <b>{apelido}</b>\n"
         "🍃 Giros disponíveis hoje: <b>{giros}</b>\n\n"
         "<b>Comandos disponíveis:</b>\n"
         "• /girar — Escolher uma categoria e sortear uma carta (ou <code>/girar tudo</code>)\n"
-        "• /apelido <code>nome</code> — Definir seu nome único de exibição no jogo"
+        "• /apelido <code>nome</code> — Definir seu nome único de exibição no jogo\n"
+        "• /comandos — Ver todos os comandos disponíveis"
         "{dica_apelido}"
     ),
     "comandos_texto": (
