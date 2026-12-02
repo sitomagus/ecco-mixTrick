@@ -643,6 +643,15 @@ def iniciar_banco():
             original_file_id TEXT,
             event_id INTEGER
         );
+        CREATE TABLE IF NOT EXISTS liberacoes_giro (
+            chave TEXT PRIMARY KEY,
+            categoria_id INTEGER NOT NULL REFERENCES categorias(id) ON DELETE CASCADE,
+            subcategoria_id INTEGER,
+            subsubcategoria_id INTEGER,
+            nome TEXT NOT NULL,
+            liberado_por BIGINT,
+            atualizado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
         CREATE TABLE IF NOT EXISTS tags (
             id SERIAL PRIMARY KEY,
             nome TEXT UNIQUE NOT NULL
@@ -1157,7 +1166,7 @@ async def main():
             ],
             ST_NEW_NOME: [MessageHandler(filters.TEXT & ~filters.COMMAND, wiz_receber_novo_nome)],
             ST_MIDIA: [MessageHandler(filters.PHOTO | filters.Document.IMAGE | filters.ANIMATION, wiz_receber_midia)],
-            ST_TIER_MODE: [CallbackQueryHandler(wiz_escolher_modo_tier, pattern=r"^wiz_mode\|(auto|manual)$")],
+            ST_TIER_MODE: [CallbackQueryHandler(wiz_escolher_modo_tier, pattern=r"^wiz_mode\|(auto|manual|release)$")],
             ST_TIER: [CallbackQueryHandler(wiz_escolher_tier, pattern=r"^wiz_tier")],
         },
         fallbacks=[

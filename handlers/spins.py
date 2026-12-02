@@ -559,35 +559,54 @@ async def _processar_giros_core(
             JOIN categorias cat ON c.categoria_id = cat.id
             LEFT JOIN subcategorias sub ON c.subcategoria_id = sub.id
             LEFT JOIN subsubcategorias subsub ON c.subsubcategoria_id = subsub.id
+            WHERE (c.event_id IS NOT NULL
+               OR NOT cat.usa_tiers
+               OR (
+                    c.event_id IS NULL AND (
+                        (SELECT COUNT(DISTINCT cc.tier) FROM cartas cc
+                         WHERE cc.event_id IS NULL
+                           AND cc.categoria_id = c.categoria_id
+                           AND cc.subcategoria_id IS NOT DISTINCT FROM c.subcategoria_id
+                           AND cc.subsubcategoria_id IS NOT DISTINCT FROM c.subsubcategoria_id
+                           AND LOWER(TRIM(cc.nome)) = LOWER(TRIM(c.nome))) >= 6
+                        OR EXISTS (
+                            SELECT 1 FROM liberacoes_giro lg
+                            WHERE lg.categoria_id = c.categoria_id
+                              AND lg.subcategoria_id IS NOT DISTINCT FROM c.subcategoria_id
+                              AND lg.subsubcategoria_id IS NOT DISTINCT FROM c.subsubcategoria_id
+                              AND LOWER(TRIM(lg.nome)) = LOWER(TRIM(c.nome))
+                        )
+                    )
+               ))
         """
         if cat_id is None:
             cur.execute(sql_base)
         elif sub_id is None:
-            cur.execute(sql_base + " WHERE c.categoria_id = %s", (cat_id,))
+            cur.execute(sql_base + " AND c.categoria_id = %s", (cat_id,))
         elif subsub_id is None:
-            cur.execute(sql_base + " WHERE c.categoria_id = %s AND c.subcategoria_id = %s", (cat_id, sub_id))
+            cur.execute(sql_base + " AND c.categoria_id = %s AND c.subcategoria_id = %s", (cat_id, sub_id))
         else:
             cur.execute(
-                sql_base + " WHERE c.categoria_id = %s AND c.subcategoria_id = %s AND c.subsubcategoria_id = %s",
+                sql_base + " AND c.categoria_id = %s AND c.subcategoria_id = %s AND c.subsubcategoria_id = %s",
                 (cat_id, sub_id, subsub_id)
             )
 
         if event_id is not None:
             if cat_id is None:
-                cur.execute(sql_base + " WHERE c.event_id = %s", (event_id,))
+                cur.execute(sql_base + " AND c.event_id = %s", (event_id,))
             elif sub_id is None:
-                cur.execute(sql_base + " WHERE c.event_id = %s AND c.categoria_id = %s", (event_id, cat_id))
+                cur.execute(sql_base + " AND c.event_id = %s AND c.categoria_id = %s", (event_id, cat_id))
             elif subsub_id is None:
-                cur.execute(sql_base + " WHERE c.event_id = %s AND c.categoria_id = %s AND c.subcategoria_id = %s", (event_id, cat_id, sub_id))
+                cur.execute(sql_base + " AND c.event_id = %s AND c.categoria_id = %s AND c.subcategoria_id = %s", (event_id, cat_id, sub_id))
             else:
-                cur.execute(sql_base + " WHERE c.event_id = %s AND c.categoria_id = %s AND c.subcategoria_id = %s AND c.subsubcategoria_id = %s", (event_id, cat_id, sub_id, subsub_id))
+                cur.execute(sql_base + " AND c.event_id = %s AND c.categoria_id = %s AND c.subcategoria_id = %s AND c.subsubcategoria_id = %s", (event_id, cat_id, sub_id, subsub_id))
 
         cartas = cur.fetchall()
         if not cartas:
             if query:
-                await query.answer("Ainda não há cartas cadastradas aqui.", show_alert=True)
+                await query.answer("Ainda não há cartas liberadas para giro aqui. Complete os tiers ou libere o conjunto no Studio.", show_alert=True)
             else:
-                await reply_anchor.reply_text("Ainda não há cartas cadastradas nessa categoria.")
+                await reply_anchor.reply_text("Ainda não há cartas liberadas para giro nessa categoria. Complete os tiers ou libere o conjunto no Studio.")
             cur.close()
             conn.close()
             return
