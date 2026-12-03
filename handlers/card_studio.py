@@ -21,7 +21,7 @@ def _sincronizar_tags_nome(cur, nome: str, adicionar: list[str] | None = None, s
         cur.execute("""
             SELECT DISTINCT t.id,t.nome FROM carta_tags ct
             JOIN cartas c ON c.id=ct.carta_id JOIN tags t ON t.id=ct.tag_id
-            WHERE LOWER(TRIM(c.nome))=LOWER(TRIM(%s)) ORDER BY LOWER(t.nome)
+            WHERE LOWER(TRIM(c.nome))=LOWER(TRIM(%s)) ORDER BY t.nome
         """, (nome,))
         atuais = cur.fetchall()
         nomes_tags = [row[1] for row in atuais]
@@ -199,7 +199,7 @@ async def _cmd_criar_carta(update: Update, context: ContextTypes.DEFAULT_TYPE):
     cur.execute("""
         SELECT DISTINCT t.nome FROM cartas c
         JOIN carta_tags ct ON ct.carta_id=c.id JOIN tags t ON t.id=ct.tag_id
-        WHERE LOWER(TRIM(c.nome))=LOWER(TRIM(%s)) ORDER BY LOWER(t.nome)
+        WHERE LOWER(TRIM(c.nome))=LOWER(TRIM(%s)) ORDER BY t.nome
     """, (local["nome"],))
     tags_atuais = [row[0] for row in cur.fetchall()]
     combinadas = tags_atuais[:]
