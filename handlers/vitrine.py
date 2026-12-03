@@ -30,7 +30,7 @@ def registrar_conquistas_vitrine(cur, user_id: int, carta_ids: list[int] | None 
         JOIN cartas c ON c.id = i.carta_id
         JOIN categorias cat ON cat.id = c.categoria_id
         WHERE i.user_id = %s AND i.quantidade > 0 AND c.event_id IS NULL{filtro_cartas}
-        GROUP BY c.id, c.nome, c.tier
+        GROUP BY c.id, c.nome, c.tier, cat.usa_tiers
     """, tuple(params))
 
     novas = []
