@@ -235,7 +235,7 @@ async def _mostrar_menu_loja(msg, user_id: int, editar: bool = False):
     texto = renderizar_template(obter_texto_publico("loja_menu"), saldo=row[0], giros=row[1])
     markup = InlineKeyboardMarkup([
         [InlineKeyboardButton("💿 Vender cartas", callback_data="loja|vender")],
-        [InlineKeyboardButton("🎲 Comprar giros", callback_data="loja|comprar")],
+        [InlineKeyboardButton("🎲 Comprar mixes", callback_data="loja|comprar")],
     ])
     if editar:
         await msg.edit_text(texto, reply_markup=markup, parse_mode="HTML")
@@ -545,20 +545,20 @@ async def callback_loja(update: Update, context: ContextTypes.DEFAULT_TYPE):
         conn.close()
         max_giros = moedas // 10
         if max_giros < 1:
-            await query.answer("Você precisa de 10 EccoCoins para comprar um giro.", show_alert=True)
+            await query.answer("Você precisa de 10 EccoCoins para comprar um mix.", show_alert=True)
             return
         quantidades = [n for n in (1, 3, 5, 10) if n <= max_giros]
         botoes = []
         linha = []
         for qtd in quantidades:
-            linha.append(InlineKeyboardButton(f"{qtd} giro(s) • {qtd * 10} 🫧", callback_data=f"loja|comprarq|{qtd}"))
+            linha.append(InlineKeyboardButton(f"{qtd} mix(es) • {qtd * 10} 🫧", callback_data=f"loja|comprarq|{qtd}"))
             if len(linha) == 2:
                 botoes.append(linha)
                 linha = []
         if linha:
             botoes.append(linha)
         if max_giros not in quantidades:
-            botoes.append([InlineKeyboardButton(f"Máximo ({max_giros} giros)", callback_data="loja|comprarmax")])
+            botoes.append([InlineKeyboardButton(f"Máximo ({max_giros} mixes)", callback_data="loja|comprarmax")])
         botoes.append([InlineKeyboardButton("⬅️ Voltar", callback_data="loja|menu")])
         await query.answer()
         await query.edit_message_text(
@@ -593,7 +593,7 @@ async def callback_loja(update: Update, context: ContextTypes.DEFAULT_TYPE):
         conn.commit()
         cur.close()
         conn.close()
-        await query.answer("Giros comprados!")
+        await query.answer("Mixes comprados!")
         await query.edit_message_text(
             renderizar_template(obter_texto_publico("loja_comprado"), quantidade=qtd, preco=qtd * 10, saldo=saldo, giros=total_giros),
             parse_mode="HTML",

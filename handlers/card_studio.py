@@ -213,9 +213,9 @@ def _registrar_estado_conjunto_giro(context: ContextTypes.DEFAULT_TYPE, nome: st
 async def _mostrar_menu_privacidade(update: Update, context: ContextTypes.DEFAULT_TYPE, nome: str):
     context.user_data["nome_carta"] = nome
     disponivel = _estado_conjunto_giro(context, nome)
-    acao = "Privar dos giros" if disponivel else "Liberar nos giros"
+    acao = "Privar dos mixes" if disponivel else "Liberar nos mixes"
     status = "está disponível" if disponivel else "está privado"
-    texto = f"🎴 <b>{esc(nome)}</b> {status} para os giros.\n\nVocê pode alternar essa opção quando quiser."
+    texto = f"🎴 <b>{esc(nome)}</b> {status} para os mixes.\n\nVocê pode alternar essa opção quando quiser."
     teclado = InlineKeyboardMarkup([
         [InlineKeyboardButton(("🔒 " if disponivel else "🔓 ") + acao, callback_data="wiz_mode|privacy")],
         [InlineKeyboardButton("⬅️ Voltar à lista", callback_data="wiz_mode|back")],
@@ -258,7 +258,7 @@ async def _pedir_modo_ou_imagem(update: Update, context: ContextTypes.DEFAULT_TY
         [InlineKeyboardButton("🎚️ Escolher tier", callback_data="wiz_mode|manual")],
     ]
     if qtd_cadastrados > 0:
-        texto_botao = "🔒 Privar dos giros" if conjunto_disponivel else "🔓 Liberar nos giros"
+        texto_botao = "🔒 Privar dos mixes" if conjunto_disponivel else "🔓 Liberar nos mixes"
         botoes_modo.append([InlineKeyboardButton(texto_botao, callback_data="wiz_mode|privacy")])
     botoes_modo.append([InlineKeyboardButton("❌ Cancelar", callback_data="wiz_cancel")])
     teclado = InlineKeyboardMarkup([
@@ -268,7 +268,7 @@ async def _pedir_modo_ou_imagem(update: Update, context: ContextTypes.DEFAULT_TY
         f"🎧 <b>{esc(nome)}</b> — escolha como cadastrar:\n\n"
         "⚡ <b>Automático:</b> envie as imagens em sequência; o bot usa cada próximo tier livre.\n"
         "🎚️ <b>Escolher tier:</b> selecione um tier agora para cadastrar só essa versão.\n\n"
-        f"O conjunto tem {qtd_cadastrados}/6 tiers e {('está disponível' if conjunto_disponivel else 'está privado')} para os giros.\n"
+        f"O conjunto tem {qtd_cadastrados}/6 tiers e {('está disponível' if conjunto_disponivel else 'está privado')} para os mixes.\n"
         "Conjuntos novos começam privados até completar os tiers; os que já existiam mantêm seu estado.\n"
         + "Envie <code>/cancel</code> a qualquer momento para parar."
     )
@@ -767,7 +767,7 @@ async def wiz_escolher_modo_tier(update: Update, context: ContextTypes.DEFAULT_T
     if mode == "back":
         await query.answer()
         await query.edit_message_text(
-            "Escolha um nome para cadastrar ou gerenciar a disponibilidade nos giros:",
+            "Escolha um nome para cadastrar ou gerenciar a disponibilidade nos mixes:",
             reply_markup=montar_teclado_nomes(context), parse_mode="HTML",
         )
         return ST_NOME
@@ -775,7 +775,7 @@ async def wiz_escolher_modo_tier(update: Update, context: ContextTypes.DEFAULT_T
         atual = _estado_conjunto_giro(context, nome)
         novo_estado = True if mode == "release" else not atual
         _registrar_estado_conjunto_giro(context, nome, query.from_user.id, novo_estado)
-        await query.answer("Disponível nos giros." if novo_estado else "Privado nos giros.")
+        await query.answer("Disponível nos mixes." if novo_estado else "Privado nos mixes.")
         return await _mostrar_menu_privacidade(update, context, nome)
 
     livres = _tiers_livres(context)

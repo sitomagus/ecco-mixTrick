@@ -18,7 +18,7 @@ def _area_texto_publico(chave: str) -> str:
     if chave.startswith("info_"): return "/info"
     if chave.startswith("cadastro_apelido_"): return "/start · /apelido"
     if chave == "colecao_texto": return "/colecao"
-    if chave.startswith("giro") or chave in ("menu_girar","sem_giros"): return "/girar"
+    if chave.startswith("giro") or chave in ("menu_girar","sem_giros"): return "/mixar"
     if chave.startswith("troca_"): return "/trocar"
     if chave.startswith("doacao_"): return "/doar"
     if chave.startswith("loja_"): return "/loja"
@@ -28,7 +28,7 @@ def _area_texto_publico(chave: str) -> str:
 def _montar_home_textos(page: int = 0) -> tuple[str, InlineKeyboardMarkup]:
     texto = (
         "📝 <b>Editor de mensagens</b>\n\n"
-        "Digite o comando ou assunto que quer editar. Ex.: <code>/girar</code>, <code>casamento</code>, "
+        "Digite o comando ou assunto que quer editar. Ex.: <code>/mixar</code>, <code>casamento</code>, "
         "<code>wishlist</code> ou <code>/info</code>.\n\n"
         "Vou mostrar as mensagens correspondentes em botões. Toque em uma para editar."
     )
@@ -153,7 +153,7 @@ async def txmgr_selecionar_texto(update: Update, context: ContextTypes.DEFAULT_T
         return TX_TIERS_MENU
 
     if term.isdigit():
-        await msg.reply_text("Digite o comando ou o assunto da mensagem, por exemplo <code>/girar</code> ou <code>casamento</code>.", parse_mode="HTML")
+        await msg.reply_text("Digite o comando ou o assunto da mensagem, por exemplo <code>/mixar</code> ou <code>casamento</code>.", parse_mode="HTML")
         return TX_HOME
 
     busca=term

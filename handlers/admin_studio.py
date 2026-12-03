@@ -26,7 +26,7 @@ def _studio_teclado(page: int, user_id: int) -> InlineKeyboardMarkup:
             if "molduras_eventos" in allowed: botoes.append([InlineKeyboardButton("🖼️ Molduras",callback_data="studio_ui|molduras"),InlineKeyboardButton("🎉 Eventos",callback_data="evento|admin")])
         else:
             if "banimentos" in allowed: botoes.append([InlineKeyboardButton("🚫 Banimentos",callback_data="studio_ui|ban")])
-            if "giros" in allowed: botoes.append([InlineKeyboardButton("🎲 Dar giros",callback_data="studio_ui|help_dargiros")])
+            if "giros" in allowed: botoes.append([InlineKeyboardButton("🎲 Dar mixes",callback_data="studio_ui|help_dargiros")])
         nav=[]
         if page: nav.append(InlineKeyboardButton("⬅️",callback_data=f"studio_ui|page|{page-1}"))
         nav.append(InlineKeyboardButton(f"{page+1}/3",callback_data="studio_ui|noop"))
@@ -54,7 +54,7 @@ def _studio_teclado(page: int, user_id: int) -> InlineKeyboardMarkup:
         if tem_permissao(user_id,"banimentos"):
             botoes.append([InlineKeyboardButton("🚫 Banimentos", callback_data="studio_ui|ban")])
         row=[]
-        if tem_permissao(user_id,"giros"): row.append(InlineKeyboardButton("🎲 Dar giros", callback_data="studio_ui|help_dargiros"))
+        if tem_permissao(user_id,"giros"): row.append(InlineKeyboardButton("🎲 Dar mixes", callback_data="studio_ui|help_dargiros"))
         if user_id in SUPER_ADMINS: row.append(InlineKeyboardButton("🧹 Zerar inventários", callback_data="studio_ui|help_deleteall"))
         if row: botoes.append(row)
     if page == 1:
@@ -264,7 +264,7 @@ async def studio_ui_callback(update: Update, context: ContextTypes.DEFAULT_TYPE)
             cur.execute("DELETE FROM banimentos WHERE user_id=%s",(uid,))
         conn.commit(); cur.close(); conn.close(); await q.answer("Banimento atualizado."); await _mostrar_banimentos(q,0); return
     if action in ("help_dargiros","help_deleteall"):
-        command="/dargiros qtd (respondendo à pessoa) ou /dargiros ID qtd" if action=="help_dargiros" else "/deleteall"
+        command="/darmixes qtd (respondendo à pessoa) ou /darmixes ID qtd" if action=="help_dargiros" else "/deleteall"
         await q.answer(); await q.message.reply_text(f"Use {command}."); return
 
 async def _mostrar_lista_admins(q, page: int = 0):
@@ -394,8 +394,8 @@ async def cmd_studio_help(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "• /listacat — Ver lista rápida de IDs e nomes\n"
         "• /editcat <code>ID | NovoNome</code> — Atalho para renomear categoria\n"
         "• /editsub <code>ID | NovoNome</code> — Atalho para renomear subcategoria\n\n"
-        "<b>Giros & Equipe:</b>\n"
-        "• /dargiros <code>qtd</code> (respondendo a alguém) ou <code>ID qtd</code>\n"
+        "<b>Mixes & Equipe:</b>\n"
+        "• /darmixes <code>qtd</code> (respondendo a alguém) ou <code>ID qtd</code>\n"
         "• /deleteall — Zerar as cartas obtidas por todos (com confirmação)\n"
         "• /addadm <code>ID</code> (ou responda a alguém) — Adicionar admin\n"
         "• /remadm <code>ID</code> — Remover admin"
@@ -1089,7 +1089,7 @@ async def cmd_dar_giros(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 if not row:
                     await msg.reply_text(
                         f"⚠️ Jogador <b>{esc(alvo_str)}</b> não encontrado.\n"
-                        f"Peça para ele usar <code>/start</code> ou <code>/girar</code> primeiro, ou informe o <b>ID numérico</b>.",
+                        f"Peça para ele usar <code>/start</code> ou <code>/mixar</code> primeiro, ou informe o <b>ID numérico</b>.",
                         parse_mode="HTML",
                     )
                     return
@@ -1100,10 +1100,10 @@ async def cmd_dar_giros(update: Update, context: ContextTypes.DEFAULT_TYPE):
             raise ValueError
     except (IndexError, ValueError):
         await msg.reply_text(
-            "🍃 <b>Como usar /dargiros:</b>\n"
-            "• Responda à mensagem da pessoa: <code>/dargiros 5</code>\n"
-            "• Por ID: <code>/dargiros 123456789 5</code>\n"
-            "• Por @ ou apelido: <code>/dargiros @usuario 5</code>",
+            "🍃 <b>Como usar /darmixes:</b>\n"
+            "• Responda à mensagem da pessoa: <code>/darmixes 5</code>\n"
+            "• Por ID: <code>/darmixes 123456789 5</code>\n"
+            "• Por @ ou apelido: <code>/darmixes @usuario 5</code>",
             parse_mode="HTML",
         )
         return
@@ -1129,7 +1129,7 @@ async def cmd_dar_giros(update: Update, context: ContextTypes.DEFAULT_TYPE):
     sinal = "+" if qtd >= 0 else ""
 
     await msg.reply_text(
-        f"🍃 <b>{sinal}{qtd}</b> giros para 🫧 <b>{esc(apelido_exib)}</b> (<code>{alvo_id}</code>)\n"
+        f"🍃 <b>{sinal}{qtd}</b> mixes para 🫧 <b>{esc(apelido_exib)}</b> (<code>{alvo_id}</code>)\n"
         f"🎯 Total disponível agora: <b>{novo_total}</b>",
         parse_mode="HTML",
     )
@@ -1152,22 +1152,22 @@ async def _dar_giros_alvo(bot, chat_id: int, target_id: int, quantidade: int):
 
 async def callback_dargiros(update: Update, context: ContextTypes.DEFAULT_TYPE):
     q=update.callback_query
-    if not tem_permissao(q.from_user.id,"giros"): await q.answer("Você não tem permissão para adicionar giros.",show_alert=True); return
+    if not tem_permissao(q.from_user.id,"giros"): await q.answer("Você não tem permissão para adicionar mixes.",show_alert=True); return
     _,action,target_s,amount_s,owner_s=q.data.split("|")
     target_id=int(target_s)
     if int(owner_s)!=q.from_user.id: await q.answer("Esse menu não é seu.",show_alert=True); return
     if action=="custom":
         context.user_data["dargiros_pendente"]=target_id
-        await q.answer(); await q.message.reply_text("Digite quantos giros deseja adicionar (número inteiro positivo):"); return
+        await q.answer(); await q.message.reply_text("Digite quantos mixes deseja adicionar (número inteiro positivo):"); return
     amount=int(amount_s)
     total=await _dar_giros_alvo(context.bot,q.message.chat_id,target_id,amount)
-    await q.answer("Giros adicionados.")
-    await q.edit_message_text(f"✅ +{amount} giros para <code>{target_id}</code>. Total disponível: <b>{total}</b>.",parse_mode="HTML")
+    await q.answer("Mixes adicionados.")
+    await q.edit_message_text(f"✅ +{amount} mixes para <code>{target_id}</code>. Total disponível: <b>{total}</b>.",parse_mode="HTML")
 
 async def cmd_dar_giros(update: Update, context: ContextTypes.DEFAULT_TYPE):
     msg=update.effective_message; user=update.effective_user
     if not msg or not user or not tem_permissao(user.id,"giros"):
-        if msg and user: await msg.reply_text("Você não tem permissão para adicionar giros.")
+        if msg and user: await msg.reply_text("Você não tem permissão para adicionar mixes.")
         return
     args=context.args or (msg.text or "").split()[1:]
     reply=msg.reply_to_message.from_user if msg.reply_to_message and msg.reply_to_message.from_user and not msg.reply_to_message.from_user.is_bot else None
@@ -1188,14 +1188,14 @@ async def cmd_dar_giros(update: Update, context: ContextTypes.DEFAULT_TYPE):
             if not target: await msg.reply_text("Jogador não encontrado; informe @, apelido ou ID."); return
             target_id,target_username,_=target
     else:
-        await msg.reply_text("Responda à mensagem da pessoa com /dargiros ou use /dargiros ID."); return
+        await msg.reply_text("Responda à mensagem da pessoa com /darmixes ou use /darmixes ID."); return
     if quantidade is not None:
         if quantidade<=0: await msg.reply_text("Digite uma quantidade positiva."); return
         total=await _dar_giros_alvo(context.bot,msg.chat_id,target_id,quantidade)
-        await msg.reply_text(f"✅ +{quantidade} giros para <code>{target_id}</code>. Total disponível: <b>{total}</b>.",parse_mode="HTML")
+        await msg.reply_text(f"✅ +{quantidade} mixes para <code>{target_id}</code>. Total disponível: <b>{total}</b>.",parse_mode="HTML")
         return
     conn=get_db(); cur=conn.cursor(); cur.execute("SELECT giros_restantes FROM usuarios WHERE user_id=%s",(target_id,)); row=cur.fetchone(); cur.close(); conn.close()
-    await msg.reply_text(f"Quantos giros deseja adicionar para <code>{target_id}</code>? Saldo atual: <b>{row[0] if row else 0}</b>.",reply_markup=_teclado_dargiros(target_id,user.id),parse_mode="HTML")
+    await msg.reply_text(f"Quantos mixes deseja adicionar para <code>{target_id}</code>? Saldo atual: <b>{row[0] if row else 0}</b>.",reply_markup=_teclado_dargiros(target_id,user.id),parse_mode="HTML")
 
 async def cmd_add_adm(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if update.effective_user.id not in SUPER_ADMINS:

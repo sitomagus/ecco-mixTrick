@@ -152,10 +152,10 @@ class GerenciadorEventos:
             [InlineKeyboardButton(f"Alternar ativação ({ativo})", callback_data=f"evento|ativar|{event_id}")],
             [InlineKeyboardButton(f"Alternar modo de teste ({teste})", callback_data=f"evento|teste|{event_id}")],
             [InlineKeyboardButton("🗓️ Configurar agenda", callback_data=f"evento|agenda|{event_id}")],
-            [InlineKeyboardButton(f"🎲 Giros para todos ({e[7]})", callback_data=f"evento|qtd|{event_id}")],
+            [InlineKeyboardButton(f"🎲 Mixes para todos ({e[7]})", callback_data=f"evento|qtd|{event_id}")],
             [InlineKeyboardButton("📝 Texto da recompensa", callback_data=f"evento|texto|{event_id}"), InlineKeyboardButton("🖼️ Mídia da recompensa", callback_data=f"evento|midia|{event_id}")],
             [InlineKeyboardButton("🖼️ Moldura do evento", callback_data=f"evento|moldura|{event_id}")],
-            [InlineKeyboardButton("🎁 Distribuir giros agora", callback_data=f"evento|distribuir|{event_id}")],
+            [InlineKeyboardButton("🎁 Distribuir mixes agora", callback_data=f"evento|distribuir|{event_id}")],
             [InlineKeyboardButton("📂 Abrir categoria de cartas", callback_data=f"evento|categoria|{event_id}")],
             [InlineKeyboardButton("🔙 Lista de eventos", callback_data="evento|admin")],
         ]
@@ -188,18 +188,16 @@ class GerenciadorEventos:
         botoes = [[InlineKeyboardButton(nome, callback_data=f"evento|cat|{event_id}|{cat_id}|{user_id}|{int(teste)}")] for cat_id, nome in categorias]
         if self._eh_admin(user_id):
             botoes.append([InlineKeyboardButton("➕ Criar cartas deste evento",callback_data=f"studio_go|addevent|{event_id}")])
-        botoes.append([InlineKeyboardButton("🌐 Girar no evento inteiro", callback_data=f"evento|quant|{event_id}|0|0|{user_id}|{int(teste)}")])
         botoes.append([InlineKeyboardButton("🔙 Eventos", callback_data="evento|lista")])
         await query.answer()
-        await query.edit_message_text(f"🎉 <b>{self._esc(e[2])}</b>\nEscolha categoria ou gire pelo evento inteiro:", reply_markup=InlineKeyboardMarkup(botoes), parse_mode="HTML")
+        await query.edit_message_text(f"🎉 <b>{self._esc(e[2])}</b>\nEscolha uma categoria para mixar:", reply_markup=InlineKeyboardMarkup(botoes), parse_mode="HTML")
 
     async def _quantidades(self, query, event_id, cat_id, sub_id, user_id, teste=False):
         botoes = []
-        for qtd in (1, 3, 5, 10):
-            botoes.append([InlineKeyboardButton(f"🎲 {qtd} giro(s)", callback_data=f"evento|girar|{event_id}|{cat_id}|{sub_id}|{qtd}|{user_id}|{int(teste)}")])
-        botoes.append([InlineKeyboardButton("🌟 Todos os giros", callback_data=f"evento|girar|{event_id}|{cat_id}|{sub_id}|all|{user_id}|{int(teste)}")])
+        for qtd in (1, 5, 10):
+            botoes.append([InlineKeyboardButton(f"🎲 {qtd} mix(es)", callback_data=f"evento|girar|{event_id}|{cat_id}|{sub_id}|{qtd}|{user_id}|{int(teste)}")])
         await query.answer()
-        await query.edit_message_text("Quantos giros deseja fazer?", reply_markup=InlineKeyboardMarkup(botoes))
+        await query.edit_message_text("Quantos mixes deseja fazer?", reply_markup=InlineKeyboardMarkup(botoes))
 
     async def callback(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
         q = update.callback_query
@@ -233,8 +231,8 @@ class GerenciadorEventos:
             await q.answer()
             prompts = {
                 "agenda": "Envie início e fim no formato <code>DD/MM/AAAA HH:MM | DD/MM/AAAA HH:MM</code> (horário de São Paulo).",
-                "qtd": "Digite quantos giros cada jogador deve receber ao distribuir a recompensa (0 para desativar).",
-                "texto": "Digite o texto que acompanhará a recompensa de giros.",
+                "qtd": "Digite quantos mixes cada jogador deve receber ao distribuir a recompensa (0 para desativar).",
+                "texto": "Digite o texto que acompanhará a recompensa de mixes.",
                 "midia": "Envie uma foto ou GIF para acompanhar a recompensa. Envie /pular para remover.",
                 "moldura": "Envie a moldura PNG como arquivo para este evento.",
             }
@@ -268,6 +266,8 @@ class GerenciadorEventos:
             eid, cat, sub, qtd, uid, teste = int(p[2]), int(p[3]) or None, int(p[4]) or None, p[5], int(p[6]), bool(int(p[7]))
             if q.from_user.id != uid:
                 await q.answer("Esse menu pertence a outra pessoa.", show_alert=True); return
+            if cat is None or qtd == "all":
+                await q.answer("Escolha uma categoria e uma subcategoria do evento.", show_alert=True); return
             if teste:
                 if not self._eh_admin(uid):
                     await q.answer("Modo de teste restrito a administradores.", show_alert=True); return
@@ -290,9 +290,11 @@ class GerenciadorEventos:
         cur.execute("SELECT id,nome FROM subcategorias WHERE categoria_id=%s ORDER BY nome", (cat_id,)); subs = cur.fetchall()
         cur.close(); conn.close()
         botoes = [[InlineKeyboardButton(nome, callback_data=f"evento|sub|{event_id}|{cat_id}|{sid}|{user_id}|{int(teste)}")] for sid, nome in subs]
-        botoes.append([InlineKeyboardButton("🌐 Toda a categoria", callback_data=f"evento|quant|{event_id}|{cat_id}|0|{user_id}|{int(teste)}")])
+        if not subs:
+            await self._quantidades(q, event_id, cat_id, 0, user_id, teste)
+            return
         botoes.append([InlineKeyboardButton("🔙 Voltar ao evento", callback_data=f"evento|abrir|{event_id}|{user_id}|{int(teste)}")])
-        await q.answer(); await q.edit_message_text("Escolha uma subcategoria ou toda a categoria:", reply_markup=InlineKeyboardMarkup(botoes))
+        await q.answer(); await q.edit_message_text("Escolha uma subcategoria:", reply_markup=InlineKeyboardMarkup(botoes))
 
     async def _preview_teste(self, q, event_id, cat_id, sub_id):
         conn = self._db(); cur = conn.cursor()
@@ -306,7 +308,7 @@ class GerenciadorEventos:
         cur.close(); conn.close()
         if not row:
             await q.answer("Nenhuma carta de evento nessa seleção.", show_alert=True); return
-        await q.answer("Prévia de teste — nenhum giro foi consumido.")
+        await q.answer("Prévia de teste — nenhum mix foi consumido.")
         texto = f"🧪 <b>Teste do evento</b>\nCarta de exemplo: <b>{self._esc(row[1])}</b> • {self._esc(row[5] or self.d['tier_nome'](row[2]))}"
         tags=self.d.get("tags_por_carta",lambda ids:{})([row[0]]).get(row[0],[])
         if tags: texto += "\n🏷️ <b>Tags:</b> " + ", ".join(f"#{self._esc(tag)}" for tag in tags)
@@ -395,7 +397,7 @@ class GerenciadorEventos:
             conn=self._db(); cur=conn.cursor(); cur.execute("UPDATE eventos SET inicio=%s,fim=%s WHERE id=%s",(start,end,eid)); conn.commit(); cur.close(); conn.close()
         elif tipo == "qtd":
             try: qty=max(0,int(msg.text.strip()))
-            except ValueError: await msg.reply_text("Digite um inteiro de giros (0 ou mais)."); return True
+            except ValueError: await msg.reply_text("Digite um inteiro de mixes (0 ou mais)."); return True
             conn=self._db(); cur=conn.cursor(); cur.execute("UPDATE eventos SET giros_bonus=%s WHERE id=%s",(qty,eid)); conn.commit(); cur.close(); conn.close()
         elif tipo == "texto":
             conn=self._db(); cur=conn.cursor(); cur.execute("UPDATE eventos SET texto_bonus=%s WHERE id=%s",(msg.text[:3000],eid)); conn.commit(); cur.close(); conn.close()
@@ -486,7 +488,7 @@ class GerenciadorEventos:
             cur.execute("INSERT INTO evento_usuarios(evento_id,user_id) VALUES(%s,%s) ON CONFLICT DO NOTHING",(event_id,uid))
         cur.execute("UPDATE eventos SET giros_enviados_em=NOW() WHERE id=%s",(event_id,)); conn.commit(); cur.close(); conn.close()
         for uid,_ in users:
-            texto=f"🎉 <b>{self._esc(event[4])}: +{event[0]} giros!</b>"
+            texto=f"🎉 <b>{self._esc(event[4])}: +{event[0]} mixes!</b>"
             if event[1]: texto += "\n\n"+self._esc(event[1])
             try:
                 if event[2] and event[3]=="animation": await bot.send_animation(chat_id=uid,animation=event[2],caption=texto,parse_mode="HTML")

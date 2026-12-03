@@ -76,9 +76,9 @@ TEXTOS_PADRAO = {
     "start_texto": (
         "🤩 <b>Ecco-Mix Trick</b>\n"
         "🫧 Jogador: <b>{apelido}</b>\n"
-        "🍃 Giros disponíveis hoje: <b>{giros}</b>\n\n"
+        "🍃 Mixes disponíveis hoje: <b>{giros}</b>\n\n"
         "<b>Comandos disponíveis:</b>\n"
-        "• /girar — Escolher uma categoria e sortear uma carta (ou <code>/girar tudo</code>)\n"
+        "• /mixar — Escolher categoria e subcategoria; use <code>/mixar multiplo</code> para vários mixes\n"
         "• /apelido <code>nome</code> — Registrar seu apelido permanente\n"
         "• /info — Conhecer o Ecco-Mix Trick\n"
         "• /comandos — Ver todos os comandos disponíveis"
@@ -99,7 +99,7 @@ TEXTOS_PADRAO = {
         "• /casar <code>@pessoa</code> ou apelido — Fazer uma proposta de casamento\n"
         "• /divorciar — Encerrar seu casamento\n"
         "• /meuid — Ver seu ID numérico do Telegram\n"
-        "• /girar — Escolher uma categoria e sortear uma carta; use <code>/girar tudo</code> para mix múltiplo\n"
+        "• /mixar — Escolher categoria e subcategoria; use <code>/mixar multiplo</code> para escolher quantos mixes fazer\n"
         "• /catalogo ou /cartas — Ver as cartas cadastradas\n"
         "• /colecao ou /col [tag] — Ver sua coleção, opcionalmente filtrada por tag\n"
         "• /artista <code>nome</code> — Ver seu progresso nos tiers de um artista/personagem\n"
@@ -109,7 +109,7 @@ TEXTOS_PADRAO = {
         "• /trocar <code>@pessoa</code> ou apelido — Propor uma troca\n"
         "• /doar <code>@pessoa</code> ou apelido — Doar cartas usando os botões\n"
         "• /wishlist [pessoa] — Editar sua lista de desejos ou consultar a de alguém\n"
-        "• /loja — Vender cartas por EccoCoins e comprar giros\n"
+        "• /loja — Vender cartas por EccoCoins e comprar mixes\n"
         "• /eventos — Abrir eventos ativos\n"
         "• /natalpresente <code>@pessoa</code> — Presentear carta(s) do evento de Natal\n"
         "• /pular — Pular a dedicatória opcional durante um presente de evento"
@@ -120,9 +120,9 @@ TEXTOS_PADRAO = {
         "Use /start para abrir seu painel e /comandos para consultar a lista completa de comandos."
     ),
     "info_giros": (
-        "🎲 <b>Giros e catálogo</b>\n\n"
-        "Use /girar para escolher onde procurar cartas. Você recebe 10 giros por dia; eles recarregam à meia-noite (horário de São Paulo) e acumulam.\n\n"
-        "No catálogo, explore as cartas cadastradas. Em /girar tudo, faça vários giros de uma vez."
+        "🎲 <b>Mixes e catálogo</b>\n\n"
+        "Use /mixar para escolher uma categoria e uma das subcategorias sugeridas. Você recebe 10 mixes por dia; eles recarregam à meia-noite (horário de São Paulo) e acumulam.\n\n"
+        "Use /mixar multiplo para escolher 1, 5 ou 10 mixes nos botões, ou digitar outra quantidade. Você também pode usar /mixar musica para abrir direto as opções da categoria Música."
     ),
     "info_cartas": (
         "🎴 <b>Cartas e coleção</b>\n\n"
@@ -136,7 +136,7 @@ TEXTOS_PADRAO = {
     ),
     "info_loja_eventos": (
         "💠 <b>Loja e eventos</b>\n\n"
-        "Na /loja, venda cartas por EccoCoins e use as moedas para comprar giros.\n\n"
+        "Na /loja, venda cartas por EccoCoins e use as moedas para comprar mixes.\n\n"
         "Use /eventos para conferir as atividades disponíveis. Presentes e recursos de evento podem ter regras próprias, mostradas no menu do evento."
     ),
     "cadastro_apelido_prompt": (
@@ -161,7 +161,7 @@ TEXTOS_PADRAO = {
         "🎲 Álbum {pagina}/{paginas}"
     ),
     "menu_girar": (
-        "🫧 <b>{apelido}</b> • 🍃 Giros restantes: <b>{giros}</b>\n"
+        "🫧 <b>{apelido}</b> • 🍃 Mixes restantes: <b>{giros}</b>\n"
         "Escolha a categoria:"
     ),
     "giro_resultado": (
@@ -169,16 +169,16 @@ TEXTOS_PADRAO = {
         "{tier_emoji} <b>{carta_id}. {nome}.</b> <i>[{tier_curto}]</i>\n"
         "💿 <b>{cat_codigo}. {local}</b>\n\n"
         "🫧 <b>{apelido}.</b> ({qtd}x) ({tiers_obtidos}/{tiers_cadastrados})\n"
-        "🌿 <i>Giros restantes: <b>{giros_restantes}</b></i>"
+        "🌿 <i>Mixes restantes: <b>{giros_restantes}</b></i>"
     ),
     "giro_multi": (
         "🌐 <b>MIX MÚLTIPLO SINTONIZADO ({qtd_giros}x)!</b>\n"
-        "🫧 <b>{apelido}</b> • 🌿 <i>Giros restantes: <b>{giros_restantes}</b></i>"
+        "🫧 <b>{apelido}</b> • 🌿 <i>Mixes restantes: <b>{giros_restantes}</b></i>"
     ),
     "giro_multi_item": "{tier_emoji} <code>#{carta_id}</code> <b>{nome}</b> <i>[{tier_curto}]</i>{vezes_txt}{tag_nova}",
     "giro_rodape": (
-        "🎰 <b>Giro realizado por {apelido}!</b>\n"
-        "<i>Digite /girar para girar novamente.</i>"
+        "🎰 <b>Mix realizado por {apelido}!</b>\n"
+        "<i>Digite /mixar para mixar novamente.</i>"
     ),
     "sem_giros": "⏳ Seus giros acabaram por hoje! Volte amanhã.",
     "troca_proposta": (
@@ -198,8 +198,8 @@ TEXTOS_PADRAO = {
     "doacao_privado_enviada": "🎁 Você doou {quantidade}x <b>{carta}</b> para <b>{destinatario}</b>.",
     "doacao_grupo": "🎁 {remetente} doou {quantidade}x <b>{carta}</b> para {destinatario}!",
     "loja_menu": (
-        "🫧 <b>EccoCoin</b>\n\nSaldo: <b>{saldo}</b> EccoCoins\nGiros: <b>{giros}</b>\n\n"
-        "Venda cartas por 1 EccoCoin cada. Cada giro custa 10 EccoCoins."
+        "🫧 <b>EccoCoin</b>\n\nSaldo: <b>{saldo}</b> EccoCoins\nMixes: <b>{giros}</b>\n\n"
+        "Venda cartas por 1 EccoCoin cada. Cada mix custa 10 EccoCoins."
     ),
     "loja_venda_prompt": "Escolha a carta que quer vender ao bot:",
     "loja_venda_quantidade": "Você tem {quantidade}x <b>{carta}</b>. Cada cópia rende 1 EccoCoin. Quantas vai vender?",
@@ -207,8 +207,8 @@ TEXTOS_PADRAO = {
     "loja_busca_vazia": "Não encontrei cartas suas com <b>{busca}</b>.",
     "loja_custom_prompt": "Digite a quantidade de cartas que deseja vender:",
     "loja_vendido": "✅ Vendido: {quantidade}x <b>{carta}</b>. Você recebeu {quantidade} EccoCoins.\nSaldo: <b>{saldo}</b> 🫧",
-    "loja_compra_prompt": "Cada giro custa 10 EccoCoins. Seu saldo permite até {max_giros} giro(s). Quantos quer comprar?",
-    "loja_comprado": "✅ Comprou {quantidade} giro(s) por {preco} EccoCoins.\nSaldo: {saldo} 🫧 • Giros disponíveis: {giros} 🎲",
+    "loja_compra_prompt": "Cada mix custa 10 EccoCoins. Seu saldo permite até {max_giros} mixes. Quantos quer comprar?",
+    "loja_comprado": "✅ Comprou {quantidade} mix(es) por {preco} EccoCoins.\nSaldo: {saldo} 🫧 • Mixes disponíveis: {giros} 🎲",
     "wishlist_titulo": "💧 <b>Wishlist de {jogador}</b>",
     "wishlist_vazia": "<i>A wishlist está vazia.</i>",
     "wishlist_adicionar": "Escolha uma carta para adicionar à wishlist:",
@@ -244,9 +244,9 @@ TEXTOS_PADRAO = {
     "casamento_alert_recusada": "Proposta recusada.",
     "casamento_alert_conflito": "Uma das pessoas já se casou; proposta cancelada.",
     "casamento_alert_aceito": "Vocês agora estão casados! 💍",
-    "studio_inicio_admin": "🎛️ <b>Ecco-Mix Studio</b>\n\n🎲 10 giros diários; reposição à meia-noite de São Paulo; giros acumulam.\n\nEscolha uma seção:",
+    "studio_inicio_admin": "🎛️ <b>Ecco-Mix Studio</b>\n\n🎲 10 mixes diários; reposição à meia-noite de São Paulo; mixes acumulam.\n\nEscolha uma seção:",
     "studio_inicio_editor": "📝 <b>Editor do Studio</b>\n\nEdite os textos públicos e gerencie tags de artistas/personagens em lote.",
-    "studio_pagina": "🎛️ <b>Ecco-Mix Studio · Página {pagina}/3</b>\n\n🎲 10 giros diários; reposição à meia-noite de São Paulo; giros acumulam.",
+    "studio_pagina": "🎛️ <b>Ecco-Mix Studio · Página {pagina}/3</b>\n\n🎲 10 mixes diários; reposição à meia-noite de São Paulo; mixes acumulam.",
 }
 
 TEXTOS_META = {
@@ -260,7 +260,7 @@ TEXTOS_META = {
         "vars": "(sem variáveis obrigatórias)",
     },
     "info_inicio": {"titulo": "📘 /info · Boas-vindas", "vars": "(sem variáveis obrigatórias)"},
-    "info_giros": {"titulo": "🎲 /info · Giros", "vars": "(sem variáveis obrigatórias)"},
+    "info_giros": {"titulo": "🎲 /info · Mixes", "vars": "(sem variáveis obrigatórias)"},
     "info_cartas": {"titulo": "🎴 /info · Cartas", "vars": "(sem variáveis obrigatórias)"},
     "info_comunidade": {"titulo": "🫧 /info · Comunidade", "vars": "(sem variáveis obrigatórias)"},
     "info_loja_eventos": {"titulo": "💠 /info · Loja e eventos", "vars": "(sem variáveis obrigatórias)"},
@@ -273,20 +273,20 @@ TEXTOS_META = {
         "media": True,
     },
     "menu_girar": {
-        "titulo": "🎰 Cabeçalho do /girar",
+        "titulo": "🎰 Cabeçalho do /mixar",
         "vars": "{apelido}, {giros}",
     },
     "giro_resultado": {
-        "titulo": "🌐 Resultado do Giro (1x)",
+        "titulo": "🌐 Resultado do Mix (1x)",
         "vars": "{apelido}, {carta_id}, {nome}, {tier_emoji}, {tier_curto}, {tier_nome}, {cat_codigo}, {local}, {qtd}, {tiers_obtidos}, {tiers_cadastrados}, {giros_restantes}",
     },
     "giro_multi": {
-        "titulo": "🔥 Cabeçalho Multi-Giro",
+        "titulo": "🔥 Cabeçalho Multi-Mix",
         "vars": "{apelido}, {qtd_giros}, {giros_restantes}",
     },
-    "giro_multi_item": {"titulo": "🔥 Linha de resultado Multi-Giro", "vars": "{tier_emoji}, {carta_id}, {nome}, {tier_curto}, {vezes_txt}, {tag_nova}"},
+    "giro_multi_item": {"titulo": "🔥 Linha de resultado Multi-Mix", "vars": "{tier_emoji}, {carta_id}, {nome}, {tier_curto}, {vezes_txt}, {tag_nova}"},
     "giro_rodape": {
-        "titulo": "⬇️ Texto abaixo do Giro",
+        "titulo": "⬇️ Texto abaixo do Mix",
         "vars": "{apelido}, {qtd_giros}, {giros_restantes}",
     },
     "sem_giros": {
@@ -312,8 +312,8 @@ TEXTOS_META = {
     "loja_busca_vazia": {"titulo": "🔍 Venda sem resultados", "vars": "{busca}"},
     "loja_custom_prompt": {"titulo": "✏️ Digitar quantidade da venda", "vars": "(sem variáveis)"},
     "loja_vendido": {"titulo": "💠 Venda concluída", "vars": "{quantidade}, {carta}, {saldo}"},
-    "loja_compra_prompt": {"titulo": "🎲 Comprar giros", "vars": "{max_giros}"},
-    "loja_comprado": {"titulo": "🎲 Giros comprados", "vars": "{quantidade}, {preco}, {saldo}, {giros}"},
+    "loja_compra_prompt": {"titulo": "🎲 Comprar mixes", "vars": "{max_giros}"},
+    "loja_comprado": {"titulo": "🎲 Mixes comprados", "vars": "{quantidade}, {preco}, {saldo}, {giros}"},
     "wishlist_titulo": {"titulo": "💧 Título da Wishlist", "vars": "{jogador}"},
     "wishlist_vazia": {"titulo": "💧 Wishlist vazia", "vars": "(sem variáveis)"},
     "wishlist_adicionar": {"titulo": "💧 Adicionar à Wishlist", "vars": "(sem variáveis)"},
@@ -926,7 +926,13 @@ def remover_config_valor(chave: str):
     _CONFIG_CACHE.pop(chave, None)
 
 def obter_texto_publico(chave: str) -> str:
-    return obter_config_valor(chave, TEXTOS_PADRAO.get(chave, ""))
+    texto = obter_config_valor(chave, TEXTOS_PADRAO.get(chave, ""))
+    # Textos personalizados antigos continuam funcionando com a nova nomenclatura.
+    texto = re.sub(r"(?<![\w{])girar(?![\w}])", "mixar", texto, flags=re.IGNORECASE)
+    texto = re.sub(r"(?<![\w{])giro\(s\)(?![\w}])", "mixes", texto, flags=re.IGNORECASE)
+    texto = re.sub(r"(?<![\w{])giros?(?![\w}])", lambda m: "mixes" if m.group(0).lower().endswith("s") else "mix", texto, flags=re.IGNORECASE)
+    texto = re.sub(r"/mixar\s+tudo\b", "/mixar multiplo", texto, flags=re.IGNORECASE)
+    return texto
 
 def obter_emoji_tier(tier: int) -> str:
     return obter_config_valor(f"tier_emoji_{tier}", TIERS_CONFIG[tier]["emoji"])
@@ -960,7 +966,7 @@ PERMISSOES_EQUIPE = {
     "tags": "Gerenciar tags",
     "molduras_eventos": "Gerenciar molduras e eventos",
     "banimentos": "Banir e desbanir usuários",
-    "giros": "Adicionar giros aos usuários",
+    "giros": "Adicionar mixes aos usuários",
 }
 
 def tem_permissao(user_id: int, permissao: str) -> bool:
@@ -1349,7 +1355,7 @@ async def main():
         states={
             TX_HOME: [
                 CallbackQueryHandler(txmgr_callback, pattern=r"^txmgr\|(item\||page\||searchpage\||noop$|start_media$|tiers$|close$)"),
-                CommandHandler(["start","ajuda","comandos","comados","apelido","info","perfil","casar","divorciar","meuid","girar","catalogo","cartas","colecao","col","artista","ranking","top","tag","carta","trocar","doar","wishlist","loja","eventos","natalpresente","pular"],txmgr_selecionar_texto),
+                CommandHandler(["start","ajuda","comandos","comados","apelido","info","perfil","casar","divorciar","meuid","mixar","girar","catalogo","cartas","colecao","col","artista","ranking","top","tag","carta","trocar","doar","wishlist","loja","eventos","natalpresente","pular"],txmgr_selecionar_texto),
                 MessageHandler(filters.TEXT & ~filters.COMMAND,txmgr_selecionar_texto),
             ],
             TX_VIEW: [CallbackQueryHandler(txmgr_callback, pattern=r"^txmgr\|(edit$|reset$|home$|text_media\||del_text_media\|)")],
@@ -1397,7 +1403,7 @@ async def main():
     app.add_handler(CommandHandler("divorciar", cmd_divorciar))
     app.add_handler(CallbackQueryHandler(callback_casamento, pattern=r"^casar\|"))
     app.add_handler(CommandHandler("meuid", cmd_meu_id))
-    app.add_handler(CommandHandler("girar", cmd_girar))
+    app.add_handler(CommandHandler(["mixar", "girar"], cmd_girar))
     app.add_handler(CommandHandler(["catalogo", "cartas"], cmd_catalogo))
     app.add_handler(CommandHandler("artista", cmd_artista))
     app.add_handler(CommandHandler(["ranking", "top"], cmd_ranking))
@@ -1430,7 +1436,7 @@ async def main():
     app.add_handler(CommandHandler("deleteall", cmd_deleteall))
     app.add_handler(CallbackQueryHandler(callback_deleteall, pattern=r"^deleteall\|"))
     app.add_handler(CallbackQueryHandler(callback_moverartista, pattern=r"^mvartist\|"))
-    app.add_handler(CommandHandler("dargiros", cmd_dar_giros))
+    app.add_handler(CommandHandler(["darmixes", "dargiros"], cmd_dar_giros))
     app.add_handler(CommandHandler("addadm", cmd_add_adm))
     app.add_handler(CommandHandler("remadm", cmd_rem_adm))
     app.add_handler(CommandHandler("addeditor", cmd_add_editor))
@@ -1494,7 +1500,7 @@ async def main():
     await app.bot.set_my_commands([
         BotCommand("start", "Abrir o bot"),
         BotCommand("ajuda", "Abrir o bot"),
-        BotCommand("girar", "Sortear cartas (ex: /girar, /girar 5, /girar tudo)"),
+        BotCommand("mixar", "Escolher uma categoria e mixar cartas"),
         BotCommand("apelido", "Registrar seu apelido permanente"),
         BotCommand("info", "Guia do Ecco-Mix Trick"),
         BotCommand("perfil", "Ver e editar seu perfil"),
@@ -1515,7 +1521,7 @@ async def main():
         BotCommand("trocar", "Propor troca de cartas"),
         BotCommand("doar", "Doar cartas por botões"),
         BotCommand("wishlist", "Editar ou consultar wishlist"),
-        BotCommand("loja", "Vender cartas e comprar giros"),
+        BotCommand("loja", "Vender cartas e comprar mixes"),
         BotCommand("eventos", "Ver eventos ativos"),
         BotCommand("natalpresente", "Presentear uma carta de Natal"),
         BotCommand("pular", "Pular a dedicatória opcional de um presente"),

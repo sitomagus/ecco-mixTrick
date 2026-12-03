@@ -464,7 +464,7 @@ async def _mostrar_colecao(target, user_id: int, username: str | None = None, pa
             if tags_text:
                 item_lines.append(f"   {tags_text}")
         if not item_lines:
-            item_lines = ["Ainda não há cartas nesta coleção.", "Use /girar para encontrar sua primeira carta!"]
+            item_lines = ["Ainda não há cartas nesta coleção.", "Use /mixar para encontrar sua primeira carta!"]
 
         titulo = f"Álbum #{esc(tag_name)}" if tag_name else f"Álbum de {esc(apelido)}"
         text = renderizar_template(

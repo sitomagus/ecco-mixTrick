@@ -1,5 +1,7 @@
 """Handlers desta área. Serviços comuns são ligados por bot.py no startup."""
 from __future__ import annotations
+import re
+import unicodedata
 
 def bind_namespace(namespace):
     """Disponibiliza os helpers compartilhados do ponto de entrada."""
@@ -18,7 +20,7 @@ async def cmd_girar(update: Update, context: ContextTypes.DEFAULT_TYPE):
     apelido_user, tem_apelido = obter_apelido(user.id, user.username)
     if not tem_apelido:
         await msg.reply_text(
-            "⚠️ Para girar, primeiro defina seu apelido único com <code>/apelido SeuNome</code>.",
+            "⚠️ Para mixar, primeiro defina seu apelido único com <code>/apelido SeuNome</code>.",
             parse_mode="HTML",
         )
         return
@@ -28,36 +30,66 @@ async def cmd_girar(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await msg.reply_text(sem_giros_txt, parse_mode="HTML")
         return
 
+    args = list(context.args or [])
+    multiplo = bool(args and args[0].casefold() in ("multiplo", "múltiplo"))
+    if multiplo:
+        args.pop(0)
     qtd_preset = 0
-    if context.args:
-        arg0 = context.args[0].strip().lower()
-        if arg0 in ("tudo", "all", "todos", "max"):
-            qtd_preset = giros
-        elif arg0.isdigit():
-            val = int(arg0)
-            if val < 1:
-                await msg.reply_text("⚠️ Escolha pelo menos <b>1</b> giro.", parse_mode="HTML")
-                return
-            if val > giros:
-                await msg.reply_text(
-                    f"⚠️ Você só tem <b>{giros}</b> giros disponíveis no momento!",
-                    parse_mode="HTML"
-                )
-                return
-            qtd_preset = val
-        else:
-            await msg.reply_text(
-                "Uso: <code>/girar</code>, <code>/girar 5</code> ou <code>/girar tudo</code>",
-                parse_mode="HTML"
-            )
-            return
-
+    categoria_busca = " ".join(args).strip()
+    if categoria_busca.casefold() in ("tudo", "todos", "all", "max"):
+        await msg.reply_text(
+            "🌐 O mix geral foi removido para manter a escolha dentro de uma categoria.\n"
+            "Use <code>/mixar multiplo</code> para escolher vários mixes em uma categoria.",
+            parse_mode="HTML",
+        )
+        return
+    if categoria_busca.isdigit():
+        await msg.reply_text(
+            "Escolha primeiro a categoria. Depois use os botões <b>1</b>, <b>5</b>, <b>10</b> ou digite outra quantidade.",
+            parse_mode="HTML",
+        )
+        return
     conn = get_db()
     cur = conn.cursor()
     cur.execute("SELECT id, nome FROM categorias ORDER BY id ASC")
     categorias = cur.fetchall()
     cur.close()
     conn.close()
+
+    if categoria_busca:
+        def normalizar(valor):
+            valor = unicodedata.normalize("NFKD", valor.casefold())
+            valor = "".join(ch for ch in valor if not unicodedata.combining(ch))
+            return re.sub(r"[^a-z0-9]+", "", valor)
+        chave = normalizar(categoria_busca)
+        correspondencias = [(cid, nome) for cid, nome in categorias if normalizar(nome) == chave]
+        if len(correspondencias) != 1:
+            sugestoes = "\n".join(f"• {esc(nome)}" for _, nome in categorias[:10])
+            await msg.reply_text(
+                "Não encontrei essa categoria. Confira o nome e tente de novo.\n\n" + sugestoes,
+                parse_mode="HTML",
+            )
+            return
+        cat_id, cat_nome = correspondencias[0]
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute("SELECT id, nome FROM subcategorias WHERE categoria_id = %s ORDER BY RANDOM() LIMIT 5", (cat_id,))
+        subs = cur.fetchall()
+        cur.close()
+        conn.close()
+        if subs:
+            botoes = [[InlineKeyboardButton(nome, callback_data=f"rsub|{cat_id}|{sid}|{qtd_preset}|{user.id}")] for sid, nome in subs]
+            await msg.reply_text(
+                f"💿 <b>{esc(cat_nome)}</b> — escolha uma das opções aleatórias:",
+                reply_markup=InlineKeyboardMarkup(botoes), parse_mode="HTML",
+            )
+        else:
+            await msg.reply_text(
+                f"💿 <b>{esc(cat_nome)}</b>\nQuantos mixes deseja fazer?",
+                reply_markup=_montar_teclado_qtd_giros(str(cat_id), "all", "all", giros, user.id),
+                parse_mode="HTML",
+            )
+        return
 
     botoes = []
     linha = []
@@ -69,13 +101,13 @@ async def cmd_girar(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if linha:
         botoes.append(linha)
 
-    botoes.append([InlineKeyboardButton("🌐 Mix Aleatório (Tudo)", callback_data=f"rcat|all|{qtd_preset}|{user.id}")])
-
     texto_menu = renderizar_template(
         obter_texto_publico("menu_girar"),
         apelido=esc(apelido_user),
         giros=giros,
     )
+    if multiplo:
+        texto_menu += "\n🎲 <i>Modo de mixes múltiplos: escolha uma categoria e depois a quantidade.</i>"
     if qtd_preset > 0:
         texto_menu += f"\n🎯 <i>Quantidade selecionada: <b>{qtd_preset}x</b></i>"
 
@@ -97,21 +129,15 @@ async def cmd_girar(update: Update, context: ContextTypes.DEFAULT_TYPE):
             )
 
 def _montar_teclado_qtd_giros(cat_alvo: str, sub_alvo: str, subsub_alvo: str, giros: int, dono_id: int) -> InlineKeyboardMarkup:
-    botoes = [
-        [
-            InlineKeyboardButton("🎲 1x", callback_data=f"rqtd|{cat_alvo}|{sub_alvo}|{subsub_alvo}|1|{dono_id}"),
-            InlineKeyboardButton(f"🔥 Todos ({giros}x)", callback_data=f"rqtd|{cat_alvo}|{sub_alvo}|{subsub_alvo}|all|{dono_id}"),
-        ]
-    ]
-    extras = []
-    if giros > 3:
-        extras.append(InlineKeyboardButton("🎲 3x", callback_data=f"rqtd|{cat_alvo}|{sub_alvo}|{subsub_alvo}|3|{dono_id}"))
-    if giros > 5:
-        extras.append(InlineKeyboardButton("🎲 5x", callback_data=f"rqtd|{cat_alvo}|{sub_alvo}|{subsub_alvo}|5|{dono_id}"))
-    if giros > 2:
-        extras.append(InlineKeyboardButton("✏️ Escolher qtd", callback_data=f"rqtd|{cat_alvo}|{sub_alvo}|{subsub_alvo}|custom|{dono_id}"))
-    if extras:
-        botoes.append(extras)
+    botoes = []
+    linha = []
+    for quantidade in (1, 5, 10):
+        if quantidade <= giros:
+            plural = "mix" if quantidade == 1 else "mixes"
+            linha.append(InlineKeyboardButton(f"🎲 {quantidade} {plural}", callback_data=f"rqtd|{cat_alvo}|{sub_alvo}|{subsub_alvo}|{quantidade}|{dono_id}"))
+    if linha:
+        botoes.append(linha)
+    botoes.append([InlineKeyboardButton("✏️ Digitar quantidade", callback_data=f"rqtd|{cat_alvo}|{sub_alvo}|{subsub_alvo}|custom|{dono_id}")])
     return InlineKeyboardMarkup(botoes)
 
 async def callback_girar_categoria(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -126,22 +152,11 @@ async def callback_girar_categoria(update: Update, context: ContextTypes.DEFAULT
 
     giros = verificar_usuario(query.from_user.id, query.from_user.username)
     if giros <= 0:
-        await query.answer("Seus giros acabaram!", show_alert=True)
+        await query.answer("Seus mixes acabaram!", show_alert=True)
         return
 
     if cat_alvo == "all":
-        if qtd_preset > 0:
-            await executar_sorteio(query, context, cat_id=None, sub_id=None, subsub_id=None, qtd_giros=min(qtd_preset, giros))
-            return
-        if giros == 1:
-            await executar_sorteio(query, context, cat_id=None, sub_id=None, subsub_id=None, qtd_giros=1)
-            return
-        await query.answer()
-        await query.edit_message_text(
-            f"🌐 <b>Mix Aleatório (Tudo)</b>\n🍃 Você tem <b>{giros}</b> giros. Quantos deseja gastar?",
-            reply_markup=_montar_teclado_qtd_giros("all", "all", "all", giros, dono_id),
-            parse_mode="HTML"
-        )
+        await query.answer("O mix geral não está disponível. Escolha uma categoria.", show_alert=True)
         return
 
     cat_id = int(cat_alvo)
@@ -164,12 +179,9 @@ async def callback_girar_categoria(update: Update, context: ContextTypes.DEFAULT
         if qtd_preset > 0:
             await executar_sorteio(query, context, cat_id=cat_id, sub_id=None, subsub_id=None, qtd_giros=min(qtd_preset, giros))
             return
-        if giros == 1:
-            await executar_sorteio(query, context, cat_id=cat_id, sub_id=None, subsub_id=None, qtd_giros=1)
-            return
         await query.answer()
         await query.edit_message_text(
-            f"💿 <b>{esc(cat_row[0])}</b>\n🍃 Você tem <b>{giros}</b> giros. Quantos deseja gastar?",
+            f"💿 <b>{esc(cat_row[0])}</b>\n🍃 Você tem <b>{giros}</b> mixes. Quantos deseja fazer?",
             reply_markup=_montar_teclado_qtd_giros(str(cat_id), "all", "all", giros, dono_id),
             parse_mode="HTML"
         )
@@ -185,7 +197,6 @@ async def callback_girar_categoria(update: Update, context: ContextTypes.DEFAULT
     if linha:
         botoes.append(linha)
 
-    botoes.append([InlineKeyboardButton(f"🌐 Todos de {cat_row[0]}", callback_data=f"rsub|{cat_id}|all|{qtd_preset}|{dono_id}")])
     if False and total_subs > 5:
         botoes.append([InlineKeyboardButton("🔀 Ver outras 5 opções", callback_data=f"rmore|sub|{cat_id}|{qtd_preset}|{dono_id}")])
 
@@ -208,7 +219,7 @@ async def callback_girar_subcategoria(update: Update, context: ContextTypes.DEFA
 
     giros = verificar_usuario(query.from_user.id, query.from_user.username)
     if giros <= 0:
-        await query.answer("Seus giros acabaram!", show_alert=True)
+        await query.answer("Seus mixes acabaram!", show_alert=True)
         return
 
     cat_id = int(cat_id_str)
@@ -217,12 +228,9 @@ async def callback_girar_subcategoria(update: Update, context: ContextTypes.DEFA
         if qtd_preset > 0:
             await executar_sorteio(query, context, cat_id=cat_id, sub_id=None, subsub_id=None, qtd_giros=min(qtd_preset, giros))
             return
-        if giros == 1:
-            await executar_sorteio(query, context, cat_id=cat_id, sub_id=None, subsub_id=None, qtd_giros=1)
-            return
         await query.answer()
         await query.edit_message_text(
-            f"🍃 Você tem <b>{giros}</b> giros disponíveis. Quantos deseja gastar agora?",
+            f"🍃 Você tem <b>{giros}</b> mixes disponíveis. Quantos deseja fazer agora?",
             reply_markup=_montar_teclado_qtd_giros(cat_id_str, "all", "all", giros, dono_id),
             parse_mode="HTML"
         )
@@ -255,7 +263,6 @@ async def callback_girar_subcategoria(update: Update, context: ContextTypes.DEFA
         if linha:
             botoes.append(linha)
 
-        botoes.append([InlineKeyboardButton(f"🌐 Todos de {sub_nome}", callback_data=f"rsubsub|{cat_id}|{sub_id}|all|{qtd_preset}|{dono_id}")])
         if False and total_grupos > 5:
             botoes.append([InlineKeyboardButton("🔀 Ver outros 5 grupos", callback_data=f"rmore|group|{cat_id}|{sub_id}|{qtd_preset}|{dono_id}")])
 
@@ -271,13 +278,10 @@ async def callback_girar_subcategoria(update: Update, context: ContextTypes.DEFA
         await executar_sorteio(query, context, cat_id=cat_id, sub_id=sub_id, subsub_id=None, qtd_giros=min(qtd_preset, giros))
         return
 
-    if giros == 1:
-        await executar_sorteio(query, context, cat_id=cat_id, sub_id=sub_id, subsub_id=None, qtd_giros=1)
-        return
 
     await query.answer()
     await query.edit_message_text(
-        f"🍃 Você tem <b>{giros}</b> giros disponíveis. Quantos deseja gastar agora?",
+        f"🍃 Você tem <b>{giros}</b> mixes disponíveis. Quantos deseja fazer agora?",
         reply_markup=_montar_teclado_qtd_giros(cat_id_str, sub_alvo, "all", giros, dono_id),
         parse_mode="HTML"
     )
@@ -289,16 +293,16 @@ async def callback_girar_subcategoria(update: Update, context: ContextTypes.DEFA
         await query.answer("Esse menu de giro não é seu!",show_alert=True); return
     giros=verificar_usuario(owner,query.from_user.username)
     if giros<=0:
-        await query.answer("Seus giros acabaram!",show_alert=True); return
-    cat_id=None if cat_s=="all" else int(cat_s)
-    sub_id=None if sub_s=="all" else int(sub_s)
+        await query.answer("Seus mixes acabaram!",show_alert=True); return
+    if cat_s == "all" or sub_s == "all":
+        await query.answer("Esse atalho antigo não está mais disponível. Escolha uma opção da lista.", show_alert=True); return
+    cat_id=int(cat_s)
+    sub_id=int(sub_s)
     if preset>0:
         await executar_sorteio(query,context,cat_id=cat_id,sub_id=sub_id,subsub_id=None,qtd_giros=min(preset,giros)); return
-    if giros==1:
-        await executar_sorteio(query,context,cat_id=cat_id,sub_id=sub_id,subsub_id=None,qtd_giros=1); return
     await query.answer()
     await query.edit_message_text(
-        f"Você tem <b>{giros}</b> giros disponíveis. Quantos deseja gastar em {('toda a categoria' if sub_id is None else 'toda a subcategoria')}?",
+        f"Você tem <b>{giros}</b> mixes disponíveis. Quantos deseja fazer em {('toda a categoria' if sub_id is None else 'toda a subcategoria')}?",
         reply_markup=_montar_teclado_qtd_giros(cat_s,sub_s,"all",giros,owner),parse_mode="HTML")
 
 async def callback_girar_subsubcategoria(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -313,7 +317,7 @@ async def callback_girar_subsubcategoria(update: Update, context: ContextTypes.D
 
     giros = verificar_usuario(query.from_user.id, query.from_user.username)
     if giros <= 0:
-        await query.answer("Seus giros acabaram!", show_alert=True)
+        await query.answer("Seus mixes acabaram!", show_alert=True)
         return
 
     cat_id = int(cat_id_str)
@@ -324,13 +328,10 @@ async def callback_girar_subsubcategoria(update: Update, context: ContextTypes.D
         await executar_sorteio(query, context, cat_id=cat_id, sub_id=sub_id, subsub_id=subsub_id, qtd_giros=min(qtd_preset, giros))
         return
 
-    if giros == 1:
-        await executar_sorteio(query, context, cat_id=cat_id, sub_id=sub_id, subsub_id=subsub_id, qtd_giros=1)
-        return
 
     await query.answer()
     await query.edit_message_text(
-        f"🍃 Você tem <b>{giros}</b> giros disponíveis. Quantos deseja gastar agora?",
+        f"🍃 Você tem <b>{giros}</b> mixes disponíveis. Quantos deseja fazer agora?",
         reply_markup=_montar_teclado_qtd_giros(cat_id_str, sub_id_str, subsub_alvo, giros, dono_id),
         parse_mode="HTML"
     )
@@ -364,7 +365,6 @@ async def callback_girar_mais_opcoes(update: Update, context: ContextTypes.DEFAU
                 linha = []
         if linha:
             botoes.append(linha)
-        botoes.append([InlineKeyboardButton(f"🌐 Todos de {cat[0]}", callback_data=f"rsub|{cat_id}|all|{qtd}|{dono_id}")])
         if False and total > 5:
             botoes.append([InlineKeyboardButton("🔀 Ver outras 5 opções", callback_data=f"rmore|sub|{cat_id}|{qtd}|{dono_id}")])
         await query.answer()
@@ -395,7 +395,6 @@ async def callback_girar_mais_opcoes(update: Update, context: ContextTypes.DEFAU
             linha = []
     if linha:
         botoes.append(linha)
-    botoes.append([InlineKeyboardButton(f"🌐 Todos de {sub[0]}", callback_data=f"rsubsub|{cat_id}|{sub_id}|all|{qtd}|{dono_id}")])
     if False and total > 5:
         botoes.append([InlineKeyboardButton("🔀 Ver outros 5 grupos", callback_data=f"rmore|group|{cat_id}|{sub_id}|{qtd}|{dono_id}")])
     await query.answer()
@@ -412,7 +411,11 @@ async def callback_girar_quantidade(update: Update, context: ContextTypes.DEFAUL
 
     giros = verificar_usuario(query.from_user.id, query.from_user.username)
     if giros <= 0:
-        await query.answer("Seus giros acabaram!", show_alert=True)
+        await query.answer("Seus mixes acabaram!", show_alert=True)
+        return
+
+    if cat_alvo == "all" or qtd_modo == "all":
+        await query.answer("Esse atalho antigo não está mais disponível. Escolha a categoria e a quantidade.", show_alert=True)
         return
 
     cat_id = None if cat_alvo == "all" else int(cat_alvo)
@@ -430,16 +433,16 @@ async def callback_girar_quantidade(update: Update, context: ContextTypes.DEFAUL
             "menu_msg": query.message,
         }
         await query.edit_message_text(
-            f"✏️ Digite no chat <b>quantos giros</b> deseja gastar (de <b>1</b> a <b>{giros}</b>):",
+            f"✏️ Digite no chat <b>quantos mixes</b> deseja fazer (de <b>1</b> a <b>{giros}</b>):",
             parse_mode="HTML"
         )
         return
 
-    qtd_giros = giros if qtd_modo == "all" else min(int(qtd_modo), giros)
+    qtd_giros = min(int(qtd_modo), giros)
     await executar_sorteio(query, context, cat_id=cat_id, sub_id=sub_id, subsub_id=subsub_id, qtd_giros=qtd_giros)
 
 async def handler_custom_spin_texto(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Recebe o número digitado quando o jogador escolhe 'Escolher qtd' no /girar."""
+    """Recebe o número digitado quando o jogador escolhe quantidade personalizada em /mixar."""
     msg = update.effective_message
     user = update.effective_user
     chat = update.effective_chat
@@ -456,20 +459,18 @@ async def handler_custom_spin_texto(update: Update, context: ContextTypes.DEFAUL
 
     if txt in ("cancelar", "sair"):
         pending.pop(chave, None)
-        await msg.reply_text("❌ Seleção de giros cancelada.")
+        await msg.reply_text("❌ Seleção de mixes cancelada.")
         return
 
-    if txt in ("tudo", "all", "todos", "max"):
-        qtd = giros
-    elif txt.isdigit():
+    if txt.isdigit():
         qtd = int(txt)
     else:
-        await msg.reply_text(f"⚠️ Digite apenas um número de <b>1</b> a <b>{giros}</b> (ou <code>cancelar</code>).", parse_mode="HTML")
+        await msg.reply_text(f"⚠️ Digite apenas um número de <b>1</b> a <b>{giros}</b> mixes (ou <code>cancelar</code>).", parse_mode="HTML")
         return
 
     if qtd < 1 or qtd > giros:
         await msg.reply_text(
-            f"⚠️ Quantidade inválida! Seu limite atual é de <b>{giros}</b> giros. Digite um número entre <b>1</b> e <b>{giros}</b>:",
+            f"⚠️ Quantidade inválida! Seu limite atual é de <b>{giros}</b> mixes. Digite um número entre <b>1</b> e <b>{giros}</b>:",
             parse_mode="HTML"
         )
         return
@@ -539,7 +540,7 @@ async def _processar_giros_core(
         if giros <= 0:
             sem_giros_txt = renderizar_template(obter_texto_publico("sem_giros"), apelido=esc(apelido_user))
             if query:
-                await query.answer("Seus giros acabaram!", show_alert=True)
+                await query.answer("Seus mixes acabaram!", show_alert=True)
             if menu_message:
                 try:
                     await menu_message.edit_text(sem_giros_txt, parse_mode="HTML")
@@ -766,22 +767,33 @@ async def _processar_giros_core(
                     linhas.append("💠 <b>SS+ ultra raro!</b> Cada carta SS+ pode ser vendida por <b>1.000 EccoCoins</b> na loja.")
 
             legenda = "\n".join(linhas)
-            legenda_resultado = legenda
-            if len(legenda_resultado) > 1000:
-                compacto = linhas[:2]
-                usados = sum(len(item) + 1 for item in compacto)
-                omitidos = 0
-                itens = linhas[2:]
-                for indice, item in enumerate(itens):
-                    if usados + len(item) + 1 > 940:
-                        omitidos = len(itens) - indice
-                        break
-                    compacto.append(item)
-                    usados += len(item) + 1
-                if omitidos:
-                    compacto.append(f"<i>… e mais {omitidos} resultado(s)</i>")
-                legenda_resultado = "\n".join(compacto)
-            await enviar_midia_carta(reply_anchor, d_file, d_media, legenda_resultado, bot=bot)
+            if len(legenda) <= 1000:
+                await enviar_midia_carta(reply_anchor, d_file, d_media, legenda, bot=bot)
+            else:
+                legenda_curta = (
+                    f"{cabecalho}\n\n🌟 <b>Destaque:</b> {destaque_emoji} "
+                    f"<b>#{d_id} {esc(d_nome)}</b> <i>[{destaque_info['curto']}]</i>\n"
+                    "📄 A lista completa dos mixes está no arquivo anexado."
+                )
+                await enviar_midia_carta(reply_anchor, d_file, d_media, legenda_curta, bot=bot)
+
+                emoji_tier_txt = {1: "🩵", 2: "🩷", 3: "💚", 4: "🧡", 5: "❤️", 6: "🟪"}
+                linhas_txt = [
+                    f"Ecco-Mix Trick — resultado de {qtd_efetiva} mixes",
+                    f"Destaque: #{d_id} {d_nome} — {destaque_info['curto']}",
+                    "",
+                    "Cartas obtidas (na ordem dos mixes):",
+                ]
+                for indice, carta in enumerate(sorteadas, start=1):
+                    cid, nome, *_resto, tier = carta[:9]
+                    tier_nome = TIERS_CONFIG[tier]["curto"]
+                    linhas_txt.append(f"{emoji_tier_txt.get(tier, '▫️')} {indice}. #{cid} {nome} — {tier_nome}")
+                arquivo = io.BytesIO(("\ufeff" + "\n".join(linhas_txt)).encode("utf-8"))
+                arquivo.name = "ecco-mix-resultado.txt"
+                kwargs = {"chat_id": chat_id, "document": arquivo, "caption": "📄 Lista completa do resultado"}
+                if thread_id:
+                    kwargs["message_thread_id"] = thread_id
+                await bot.send_document(**kwargs)
             await enviar_texto_seguro(chat_id, rodape_txt, bot, thread_id=thread_id)
 
         if menu_message:
