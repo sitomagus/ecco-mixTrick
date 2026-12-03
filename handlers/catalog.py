@@ -470,7 +470,16 @@ async def _mostrar_colecao(target, user_id: int, username: str | None = None, pa
         status["ss_plus"] = status["ss_plus"] or (tier == 6 and bool(possui))
         status["unitaria"] = status["unitaria"] or (not usa_tiers or event_id is not None)
 
-    tags_por_carta = _tags_por_carta([row[0] for row in rows])
+    # O álbum mostra um nome uma única vez e soma as cópias de todos os tiers.
+    grupos = {}
+    for row in rows:
+        card_id, card_name, tier, quantity, cat_id, sub_id, subsub_id, event_id = row[:8]
+        chave_nome = card_name.strip().casefold()
+        grupo = grupos.setdefault(chave_nome, {"nome": card_name.strip(), "copias": 0, "conjuntos": set()})
+        grupo["copias"] += int(quantity or 0)
+        grupo["conjuntos"].add((chave_nome, cat_id, sub_id, subsub_id, event_id))
+    rows = sorted(grupos.values(), key=lambda grupo: grupo["nome"].casefold())
+
     apelido, _ = obter_apelido(user_id, username or "")
     media_id = obter_config_valor("texto_midia_colecao_texto_id", "")
     media_type = obter_config_valor("texto_midia_colecao_texto_type", "animation")
@@ -481,30 +490,22 @@ async def _mostrar_colecao(target, user_id: int, username: str | None = None, pa
         page = max(0, min(page, pages - 1))
         page_rows = rows[page * page_size:(page + 1) * page_size]
         item_lines = []
-        for card_id, card_name, tier, quantity, cat_id, sub_id, subsub_id, event_id, usa_tiers, event_name in page_rows:
-            chave = (card_name.strip().casefold(), cat_id, sub_id, subsub_id, event_id)
-            status = progresso.get(chave, {"total": 0, "obtidas": 0, "ss_plus": False, "unitaria": False})
+        for grupo in page_rows:
+            card_name = grupo["nome"]
+            status_conjuntos = [progresso[chave] for chave in grupo["conjuntos"] if chave in progresso]
             indicadores = []
-            if status["ss_plus"]:
+            if any(status["ss_plus"] for status in status_conjuntos):
                 indicadores.append("✴️")
-            completo = status["total"] > 0 and status["obtidas"] == status["total"]
+            completo = bool(status_conjuntos) and all(
+                status["total"] > 0 and status["obtidas"] == status["total"]
+                for status in status_conjuntos
+            )
             if completo:
                 indicadores.append("❇️")
-            if status["unitaria"] or not completo:
+            if any(status["unitaria"] for status in status_conjuntos) or not completo:
                 indicadores.append("🛜")
-            if event_id is not None:
-                rotulo_tier = f"Evento: {esc(event_name or 'evento')}"
-            elif not usa_tiers:
-                rotulo_tier = "Unitária"
-            else:
-                rotulo_tier = TIERS_CONFIG[tier]["curto"]
-            item_lines.append(
-                f"{' '.join(indicadores)} <b>{card_id}.</b> {esc(card_name)} "
-                f"<i>[{rotulo_tier}]</i> <i>({quantity}x)</i>"
-            )
-            tags_text = _texto_tags([card_id], tags_por_carta)
-            if tags_text:
-                item_lines.append(f"   {tags_text}")
+            prefixo = (" ".join(indicadores) + " ") if indicadores else ""
+            item_lines.append(f"{prefixo}<b>{esc(card_name)}</b> <i>({grupo['copias']}x)</i>")
         if not item_lines:
             item_lines = ["Ainda não há cartas nesta coleção.", "Use /mixar para encontrar sua primeira carta!"]
 
@@ -513,7 +514,7 @@ async def _mostrar_colecao(target, user_id: int, username: str | None = None, pa
             obter_texto_publico("colecao_texto"),
             titulo=titulo,
             itens="\n".join(item_lines),
-            copias=sum(int(row[3]) for row in rows),
+            copias=sum(grupo["copias"] for grupo in rows),
             qtd_cartas=len(rows),
             pagina=page + 1,
             paginas=pages,

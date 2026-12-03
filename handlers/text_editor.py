@@ -17,7 +17,7 @@ def _area_texto_publico(chave: str) -> str:
     if chave == "comandos_texto": return "/comandos"
     if chave.startswith("info_"): return "/info"
     if chave.startswith("cadastro_apelido_"): return "/start · /apelido"
-    if chave == "colecao_texto": return "/colecao"
+    if chave == "colecao_texto": return "/colecao · álbum de tag"
     if chave.startswith("giro") or chave in ("menu_girar","sem_giros"): return "/mixar"
     if chave.startswith("troca_"): return "/trocar"
     if chave.startswith("doacao_"): return "/doar"
@@ -26,13 +26,21 @@ def _area_texto_publico(chave: str) -> str:
     return "Público"
 
 def _montar_home_textos(page: int = 0) -> tuple[str, InlineKeyboardMarkup]:
+    modo = obter_versao_textos_publicos()
+    nome_modo = "🌱 Básica (emojis padrão)" if modo == "basico" else "✨ Premium (emojis personalizados)"
     texto = (
         "📝 <b>Editor de mensagens</b>\n\n"
         "Digite o comando ou assunto que quer editar. Ex.: <code>/mixar</code>, <code>casamento</code>, "
         "<code>wishlist</code> ou <code>/info</code>.\n\n"
-        "Vou mostrar as mensagens correspondentes em botões. Toque em uma para editar."
+        "Vou mostrar as mensagens correspondentes em botões. Toque em uma para editar.\n\n"
+        f"Versão pública ativa: <b>{nome_modo}</b>"
     )
     botoes = [
+        [
+            InlineKeyboardButton("✨ Ativar Premium", callback_data="txmgr|mode|premium"),
+            InlineKeyboardButton("🌱 Ativar Básica", callback_data="txmgr|mode|basico"),
+        ],
+        [InlineKeyboardButton("👀 Revisar textos básicos", callback_data="txmgr|basiclist|0")],
         [
             InlineKeyboardButton("🎞 Mídia do /start", callback_data="txmgr|start_media"),
             InlineKeyboardButton("🎨 Emojis dos tiers", callback_data="txmgr|tiers"),
@@ -40,6 +48,49 @@ def _montar_home_textos(page: int = 0) -> tuple[str, InlineKeyboardMarkup]:
         [InlineKeyboardButton("✖️ Fechar editor", callback_data="txmgr|close")],
     ]
     return texto, InlineKeyboardMarkup(botoes)
+
+def _montar_lista_textos_basicos(page: int = 0) -> tuple[str, InlineKeyboardMarkup]:
+    chaves = list(TEXTOS_META)
+    size = 6
+    pages = max(1, (len(chaves) + size - 1) // size)
+    page = max(0, min(page, pages - 1))
+    botoes = []
+    for chave in chaves[page * size:(page + 1) * size]:
+        titulo = f"{_area_texto_publico(chave)} · {TEXTOS_META[chave]['titulo']}"
+        if len(titulo) > 60:
+            titulo = titulo[:57] + "…"
+        botoes.append([InlineKeyboardButton(titulo, callback_data=f"txmgr|basicitem|{chave}|{page}")])
+    nav = []
+    if page:
+        nav.append(InlineKeyboardButton("⬅️", callback_data=f"txmgr|basicpage|{page-1}"))
+    nav.append(InlineKeyboardButton(f"{page+1}/{pages}", callback_data="txmgr|noop"))
+    if page + 1 < pages:
+        nav.append(InlineKeyboardButton("➡️", callback_data=f"txmgr|basicpage|{page+1}"))
+    botoes.append(nav)
+    botoes.append([InlineKeyboardButton("⬅️ Voltar ao editor", callback_data="txmgr|home")])
+    texto = (
+        f"🌱 <b>Prévia dos textos básicos · Página {page+1}/{pages}</b>\n\n"
+        "Escolha uma mensagem para revisar como ficará sem emojis Premium. "
+        "Essa versão acompanha automaticamente o texto Premium salvo."
+    )
+    return texto, InlineKeyboardMarkup(botoes)
+
+def _montar_view_texto_basico(chave: str, page: int = 0) -> tuple[str, InlineKeyboardMarkup]:
+    meta = TEXTOS_META[chave]
+    atual = obter_texto_publico(chave, versao="basico")
+    texto = (
+        f"🌱 <b>Prévia básica · {meta['titulo']}</b>\n\n"
+        "────────────────────\n"
+        f"{atual}\n"
+        "────────────────────\n\n"
+        "Os emojis Premium aparecem aqui como seus emojis padrão de fallback. "
+        "A prévia muda junto quando o texto Premium é editado."
+    )
+    markup = InlineKeyboardMarkup([
+        [InlineKeyboardButton("✏️ Abrir texto Premium", callback_data=f"txmgr|item|{chave}")],
+        [InlineKeyboardButton("⬅️ Lista básica", callback_data=f"txmgr|basicpage|{page}")],
+    ])
+    return texto, markup
 
 def _montar_resultados_busca_textos(chaves: list[str], page: int = 0) -> tuple[str, InlineKeyboardMarkup | None]:
     size = 6
@@ -69,10 +120,10 @@ def _montar_resultados_busca_textos(chaves: list[str], page: int = 0) -> tuple[s
 
 def _montar_view_texto(chave: str) -> tuple[str, InlineKeyboardMarkup]:
     meta = TEXTOS_META[chave]
-    atual = obter_texto_publico(chave)
+    atual = obter_texto_publico(chave, versao="premium")
     texto = (
         f"📝 <b>{meta['titulo']}</b>\n\n"
-        f"<b>Texto atual:</b>\n"
+        f"<b>Texto Premium salvo:</b>\n"
         f"────────────────────\n"
         f"{atual}\n"
         f"────────────────────\n\n"
@@ -182,6 +233,33 @@ async def txmgr_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     partes = query.data.split("|")
     acao = partes[1]
+
+    if acao == "mode":
+        modo = partes[2]
+        if modo not in ("premium", "basico"):
+            await query.answer("Versão desconhecida.", show_alert=True)
+            return TX_HOME
+        salvar_config_valor("textos_publicos_modo", modo)
+        await query.answer("Versão pública básica ativada." if modo == "basico" else "Versão pública Premium ativada.")
+        texto, markup = _montar_home_textos(context.user_data.get("tx_page", 0))
+        await query.edit_message_text(texto, reply_markup=markup, parse_mode="HTML")
+        return TX_HOME
+
+    if acao in ("basiclist", "basicpage"):
+        page = int(partes[2]) if acao == "basicpage" else 0
+        context.user_data["tx_basico_page"] = page
+        await query.answer()
+        texto, markup = _montar_lista_textos_basicos(page)
+        await query.edit_message_text(texto, reply_markup=markup, parse_mode="HTML")
+        return TX_HOME
+
+    if acao == "basicitem":
+        chave, page = partes[2], int(partes[3])
+        context.user_data["tx_basico_page"] = page
+        await query.answer()
+        texto, markup = _montar_view_texto_basico(chave, page)
+        await query.edit_message_text(texto, reply_markup=markup, parse_mode="HTML")
+        return TX_VIEW
 
     if acao == "close":
         await query.answer("Fechado.")

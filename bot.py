@@ -158,7 +158,7 @@ TEXTOS_PADRAO = {
         "🫧 <b>{titulo}</b>\n"
         "🎼 Cartas reunidas no Ecco-Mix Trick:\n\n"
         "{itens}\n\n"
-        "♻️ <b>{copias}</b> cópias · <b>{qtd_cartas}</b> cartas diferentes\n"
+        "♻️ <b>{copias}</b> cópias · <b>{qtd_cartas}</b> nomes reunidos\n"
         "🎲 Álbum {pagina}/{paginas}"
     ),
     "menu_girar": (
@@ -269,7 +269,7 @@ TEXTOS_META = {
     "cadastro_apelido_confirmar": {"titulo": "🫧 Cadastro de apelido · Confirmação", "vars": "{apelido}"},
     "cadastro_apelido_concluido": {"titulo": "✅ Cadastro de apelido · Conclusão", "vars": "{apelido}"},
     "colecao_texto": {
-        "titulo": "🎴 Texto do /colecao",
+        "titulo": "📚 Texto do /colecao e álbum de tag",
         "vars": "{titulo}, {itens}, {copias}, {qtd_cartas}, {pagina}, {paginas}",
         "media": True,
     },
@@ -936,17 +936,30 @@ def remover_config_valor(chave: str):
     conn.close()
     _CONFIG_CACHE.pop(chave, None)
 
-def obter_texto_publico(chave: str) -> str:
+def obter_versao_textos_publicos() -> str:
+    modo = obter_config_valor("textos_publicos_modo", "premium").strip().lower()
+    return "basico" if modo in ("basico", "básico", "basic") else "premium"
+
+def converter_emojis_premium_para_basicos(texto: str) -> str:
+    """Remove o entity premium mantendo o emoji Unicode de fallback do Telegram."""
+    return re.sub(r"<tg-emoji\b[^>]*>(.*?)</tg-emoji>", r"\1", str(texto), flags=re.IGNORECASE | re.DOTALL)
+
+def obter_texto_publico(chave: str, versao: str | None = None) -> str:
     texto = obter_config_valor(chave, TEXTOS_PADRAO.get(chave, ""))
     # Textos personalizados antigos continuam funcionando com a nova nomenclatura.
     texto = re.sub(r"(?<![\w{])girar(?![\w}])", "mixar", texto, flags=re.IGNORECASE)
     texto = re.sub(r"(?<![\w{])giro\(s\)(?![\w}])", "mixes", texto, flags=re.IGNORECASE)
     texto = re.sub(r"(?<![\w{])giros?(?![\w}])", lambda m: "mixes" if m.group(0).lower().endswith("s") else "mix", texto, flags=re.IGNORECASE)
     texto = re.sub(r"/mixar\s+tudo\b", "/mixar multiplo", texto, flags=re.IGNORECASE)
+    if (versao or obter_versao_textos_publicos()) == "basico":
+        texto = converter_emojis_premium_para_basicos(texto)
     return texto
 
-def obter_emoji_tier(tier: int) -> str:
-    return obter_config_valor(f"tier_emoji_{tier}", TIERS_CONFIG[tier]["emoji"])
+def obter_emoji_tier(tier: int, versao: str | None = None) -> str:
+    emoji = obter_config_valor(f"tier_emoji_{tier}", TIERS_CONFIG[tier]["emoji"])
+    if (versao or obter_versao_textos_publicos()) == "basico":
+        emoji = converter_emojis_premium_para_basicos(emoji)
+    return emoji
 
 def categoria_usa_tiers(cat_id: int) -> bool:
     conn = get_db()
@@ -1365,11 +1378,11 @@ async def main():
         ],
         states={
             TX_HOME: [
-                CallbackQueryHandler(txmgr_callback, pattern=r"^txmgr\|(item\||page\||searchpage\||noop$|start_media$|tiers$|close$)"),
+                CallbackQueryHandler(txmgr_callback, pattern=r"^txmgr\|(item\||page\||searchpage\||mode\||basic(list|page|item)\||noop$|start_media$|tiers$|close$)"),
                 CommandHandler(["start","ajuda","comandos","comados","apelido","info","perfil","casar","divorciar","meuid","mixar","girar","catalogo","cartas","colecao","col","artista","ranking","top","tag","carta","trocar","doar","wishlist","loja","eventos","natalpresente","pular"],txmgr_selecionar_texto),
                 MessageHandler(filters.TEXT & ~filters.COMMAND,txmgr_selecionar_texto),
             ],
-            TX_VIEW: [CallbackQueryHandler(txmgr_callback, pattern=r"^txmgr\|(edit$|reset$|home$|text_media\||del_text_media\|)")],
+            TX_VIEW: [CallbackQueryHandler(txmgr_callback, pattern=r"^txmgr\|(item\||edit$|reset$|home$|basicpage\||text_media\||del_text_media\|)")],
             TX_EDIT_VAL: [MessageHandler(filters.TEXT & ~filters.COMMAND, txmgr_receber_texto)],
             TX_START_MEDIA: [
                 MessageHandler(filters.ANIMATION | filters.PHOTO, txmgr_receber_start_media),
