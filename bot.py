@@ -126,9 +126,11 @@ TEXTOS_PADRAO = {
         "Use /start para abrir seu painel e /comandos para consultar a lista completa de comandos."
     ),
     "info_giros": (
-        "🎲 <b>Mixes e catálogo</b>\n\n"
-        "Use /mixar para escolher uma categoria e uma das subcategorias sugeridas. Você recebe 10 mixes por dia; eles recarregam à meia-noite (horário de São Paulo) e acumulam.\n\n"
-        "Use /mixar multiplo para escolher 1, 5 ou 10 mixes nos botões, ou digitar outra quantidade. Você também pode usar /mixar musica para abrir direto as opções da categoria Música."
+        "🎲 <b>Como mixar</b>\n\n"
+        "Use /mixar para escolher uma categoria. Depois, selecione uma das opções exibidas para receber uma carta aleatória.\n\n"
+        "Você recebe 10 mixes por dia. Eles são repostos à meia-noite, no horário de São Paulo, e acumulam.\n\n"
+        "Para fazer vários mixes, use /mixar multiplo. Escolha 1, 5 ou 10 nos botões, ou digite outra quantidade.\n\n"
+        "Atalho: /mixar musica abre direto as opções da categoria Música."
     ),
     "info_cartas": (
         "🎴 <b>Cartas e coleção</b>\n\n"
