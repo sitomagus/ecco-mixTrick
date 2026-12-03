@@ -271,8 +271,6 @@ async def _renderizar_lista_catalogo(query, cat_alvo: str, sub_alvo: str, subsub
     possuidas = {r[0] for r in cur.fetchall()}
     cur.close()
     conn.close()
-    tags_por_carta = _tags_por_carta([r[0] for r in rows])
-
     await query.answer()
 
     linhas = [
@@ -299,10 +297,7 @@ async def _renderizar_lista_catalogo(query, cat_alvo: str, sub_alvo: str, subsub
     if nav:
         botoes.append(nav)
 
-    for cid,nome,tier,c_nome,s_nome,ss_nome,evento_nome in rows:
-        tags_text=_texto_tags([cid],tags_por_carta)
-        if tags_text: linhas.append(f"  {tags_text}")
-
+    botoes.append([InlineKeyboardButton("🔍 Buscar carta por nome", callback_data=f"catlist|search|{user_id}")])
     rodape = []
     if sub_alvo != "all" and tem_subsubs_na_sub:
         rodape.append(InlineKeyboardButton("🏷️ Grupos", callback_data=f"catlist|sub|{cat_alvo}|{sub_alvo}|{user_id}"))

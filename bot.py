@@ -735,6 +735,12 @@ def iniciar_banco():
             tag_id INTEGER NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
             PRIMARY KEY (carta_id, tag_id)
         );
+        CREATE TABLE IF NOT EXISTS carta_curtidas (
+            carta_id INTEGER NOT NULL REFERENCES cartas(id) ON DELETE CASCADE,
+            user_id BIGINT NOT NULL REFERENCES usuarios(user_id) ON DELETE CASCADE,
+            criada_em TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            PRIMARY KEY (carta_id, user_id)
+        );
         CREATE TABLE IF NOT EXISTS pedidos_casamento (
             id SERIAL PRIMARY KEY,
             proponente_id BIGINT NOT NULL REFERENCES usuarios(user_id) ON DELETE CASCADE,

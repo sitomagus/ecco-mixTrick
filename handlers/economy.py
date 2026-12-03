@@ -771,7 +771,11 @@ async def _enviar_carta_por_id(target, user_id: int, carta_id: int, bot):
     tags_text=_texto_tags([cid])
     if tags_text: caption += "\n"+tags_text
     message=target.message if hasattr(target,"message") else target
-    await enviar_midia_carta(message,file_id,media_type,caption,bot=bot)
+    conn=get_db(); cur=conn.cursor()
+    cur.execute("SELECT COUNT(*),COALESCE(BOOL_OR(user_id=%s),FALSE) FROM carta_curtidas WHERE carta_id=%s",(user_id,cid))
+    total_curtidas,curtiu=cur.fetchone(); cur.close(); conn.close()
+    markup=InlineKeyboardMarkup([[InlineKeyboardButton(f"{'❤️' if curtiu else '🤍'} {total_curtidas}",callback_data=f"carta|curtir|{cid}|{user_id}")]])
+    await enviar_midia_carta(message,file_id,media_type,caption,bot=bot,reply_markup=markup)
 
 async def cmd_carta(update: Update, context: ContextTypes.DEFAULT_TYPE):
     msg=update.effective_message; user=update.effective_user
@@ -791,7 +795,20 @@ async def cmd_carta(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 async def callback_carta_busca(update: Update, context: ContextTypes.DEFAULT_TYPE):
     q=update.callback_query; _,action,carta_id,user_id=q.data.split("|")
-    if q.from_user.id!=int(user_id):
+    carta_id,user_id=int(carta_id),int(user_id)
+    if action=="curtir":
+        user_id=q.from_user.id
+        verificar_usuario(user_id,q.from_user.username)
+        conn=get_db(); cur=conn.cursor()
+        cur.execute("INSERT INTO carta_curtidas(carta_id,user_id) VALUES(%s,%s) ON CONFLICT DO NOTHING",(carta_id,user_id))
+        nova=cur.rowcount>0
+        cur.execute("SELECT COUNT(*),COALESCE(BOOL_OR(user_id=%s),FALSE) FROM carta_curtidas WHERE carta_id=%s",(user_id,carta_id)); total,curtiu=cur.fetchone()
+        conn.commit(); cur.close(); conn.close()
+        await q.answer("Curtida registrada!" if nova else "Você já curtiu esta carta.",show_alert=not nova)
+        markup=InlineKeyboardMarkup([[InlineKeyboardButton(f"{'❤️' if curtiu else '🤍'} {total}",callback_data=f"carta|curtir|{carta_id}|{q.from_user.id}")]])
+        await q.edit_message_reply_markup(reply_markup=markup)
+        return
+    if q.from_user.id!=user_id:
         await q.answer("Abra sua própria busca com /carta.",show_alert=True); return
-    await q.answer(); await _enviar_carta_por_id(q,user_id=int(user_id),carta_id=int(carta_id),bot=context.bot)
+    await q.answer(); await _enviar_carta_por_id(q,user_id=user_id,carta_id=carta_id,bot=context.bot)
 
