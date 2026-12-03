@@ -470,9 +470,10 @@ async def _mostrar_colecao(target, user_id: int, username: str | None = None, pa
     for row in rows:
         card_id, card_name, tier, quantity, cat_id, sub_id, subsub_id, event_id = row[:8]
         chave_nome = card_name.strip().casefold()
-        grupo = grupos.setdefault(chave_nome, {"nome": card_name.strip(), "copias": 0, "conjuntos": set()})
+        grupo = grupos.setdefault(chave_nome, {"nome": card_name.strip(), "copias": 0, "conjuntos": set(), "carta_ids": set()})
         grupo["copias"] += int(quantity or 0)
         grupo["conjuntos"].add((chave_nome, cat_id, sub_id, subsub_id, event_id))
+        grupo["carta_ids"].add(int(card_id))
     rows = sorted(grupos.values(), key=lambda grupo: grupo["nome"].casefold())
 
     apelido, _ = obter_apelido(user_id, username or "")
@@ -500,7 +501,10 @@ async def _mostrar_colecao(target, user_id: int, username: str | None = None, pa
             if any(status["unitaria"] for status in status_conjuntos) or not completo:
                 indicadores.append("🛜")
             prefixo = (" ".join(indicadores) + " ") if indicadores else ""
-            item_lines.append(f"{prefixo}<b>{esc(card_name)}</b> <i>({grupo['copias']}x)</i>")
+            item_lines.append(
+                f"{prefixo}<code>#{min(grupo['carta_ids'])}</code> "
+                f"<b>{esc(card_name)}</b> <i>({grupo['copias']}x)</i>"
+            )
         if not item_lines:
             item_lines = ["Ainda não há cartas nesta coleção.", "Use /mixar para encontrar sua primeira carta!"]
 
@@ -515,10 +519,10 @@ async def _mostrar_colecao(target, user_id: int, username: str | None = None, pa
             paginas=pages,
         )
         legenda = (
-            "📌 <b>Indicadores da coleção</b>\n"
+            "<blockquote>📌 <b>Indicadores da coleção</b>\n"
             "✴️ Você possui uma carta SS+ deste personagem/artista.\n"
             "❇️ Você obteve todas as cartas cadastradas deste conjunto.\n"
-            "🛜 O conjunto é unitário/de evento ou ainda está incompleto."
+            "🛜 O conjunto é unitário/de evento ou ainda está incompleto.</blockquote>"
         )
         if "📌 <b>Indicadores da coleção</b>" not in text:
             text += "\n\n" + legenda
