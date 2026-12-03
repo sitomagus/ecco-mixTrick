@@ -137,7 +137,7 @@ TEXTOS_PADRAO = {
         "Sua wishlist ajuda a acompanhar as cartas que está procurando."
     ),
     "info_vitrine_intro": (
-        "🪟 <b>Vitrine · marcos da sua coleção</b>\n"
+        "🪟 <b>Vitrine</b>\n"
         "A cada marco alcançado pela primeira vez, ganhe mixes bônus!\n"
         "Confira seu progresso em /vitrine."
     ),
