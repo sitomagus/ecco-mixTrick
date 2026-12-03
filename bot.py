@@ -782,7 +782,27 @@ def iniciar_banco():
             criada_em TIMESTAMP NOT NULL DEFAULT NOW(),
             PRIMARY KEY (user_id, carta_id)
         );
+        CREATE TABLE IF NOT EXISTS curtidas_wishlist_auto (
+            user_id BIGINT NOT NULL REFERENCES usuarios(user_id) ON DELETE CASCADE,
+            carta_id INTEGER NOT NULL REFERENCES cartas(id) ON DELETE CASCADE,
+            PRIMARY KEY (user_id, carta_id)
+        );
     """)
+
+    cur.execute("SELECT 1 FROM bot_migrations WHERE versao='curtidas_wishlist_sync_v1'")
+    if not cur.fetchone():
+        cur.execute("""
+            WITH novas AS (
+                INSERT INTO wishlists(user_id,carta_id)
+                SELECT user_id,carta_id FROM carta_curtidas
+                ON CONFLICT DO NOTHING
+                RETURNING user_id,carta_id
+            )
+            INSERT INTO curtidas_wishlist_auto(user_id,carta_id)
+            SELECT user_id,carta_id FROM novas
+            ON CONFLICT DO NOTHING
+        """)
+        cur.execute("INSERT INTO bot_migrations(versao) VALUES('curtidas_wishlist_sync_v1') ON CONFLICT DO NOTHING")
 
     cur.execute("ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS aqua_coins INTEGER NOT NULL DEFAULT 0;")
     cur.execute("ALTER TABLE admins ADD COLUMN IF NOT EXISTS funcao TEXT NOT NULL DEFAULT 'admin';")

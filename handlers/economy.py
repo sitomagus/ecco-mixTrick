@@ -749,6 +749,10 @@ async def cmd_carta(update: Update, context: ContextTypes.DEFAULT_TYPE):
 # ==========================================
 # SISTEMA DE TROCAS (JOGADORES)
 # ==========================================
+def _teclado_curtida(carta_id: int, user_id: int, total: int, curtiu: bool):
+    acao = "Descurtir" if curtiu else "Curtir"
+    return InlineKeyboardMarkup([[InlineKeyboardButton(f"🪼 {total} · {acao}",callback_data=f"carta|curtir|{carta_id}|{user_id}")]])
+
 async def _enviar_carta_por_id(target, user_id: int, carta_id: int, bot):
     conn=get_db(); cur=conn.cursor()
     cur.execute("""
@@ -774,7 +778,7 @@ async def _enviar_carta_por_id(target, user_id: int, carta_id: int, bot):
     conn=get_db(); cur=conn.cursor()
     cur.execute("SELECT COUNT(*),COALESCE(BOOL_OR(user_id=%s),FALSE) FROM carta_curtidas WHERE carta_id=%s",(user_id,cid))
     total_curtidas,curtiu=cur.fetchone(); cur.close(); conn.close()
-    markup=InlineKeyboardMarkup([[InlineKeyboardButton(f"{'❤️' if curtiu else '🤍'} {total_curtidas}",callback_data=f"carta|curtir|{cid}|{user_id}")]])
+    markup=_teclado_curtida(cid,user_id,total_curtidas,curtiu)
     await enviar_midia_carta(message,file_id,media_type,caption,bot=bot,reply_markup=markup)
 
 async def cmd_carta(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -800,12 +804,30 @@ async def callback_carta_busca(update: Update, context: ContextTypes.DEFAULT_TYP
         user_id=q.from_user.id
         verificar_usuario(user_id,q.from_user.username)
         conn=get_db(); cur=conn.cursor()
-        cur.execute("INSERT INTO carta_curtidas(carta_id,user_id) VALUES(%s,%s) ON CONFLICT DO NOTHING",(carta_id,user_id))
-        nova=cur.rowcount>0
+        cur.execute("SELECT 1 FROM carta_curtidas WHERE carta_id=%s AND user_id=%s",(carta_id,user_id))
+        ja_curtiu=cur.fetchone() is not None
+        if ja_curtiu:
+            cur.execute("DELETE FROM carta_curtidas WHERE carta_id=%s AND user_id=%s",(carta_id,user_id))
+            cur.execute("DELETE FROM curtidas_wishlist_auto WHERE carta_id=%s AND user_id=%s RETURNING carta_id",(carta_id,user_id))
+            removeu_wishlist_auto=cur.fetchone() is not None
+            if removeu_wishlist_auto:
+                cur.execute("DELETE FROM wishlists WHERE carta_id=%s AND user_id=%s",(carta_id,user_id))
+            curtiu=False
+        else:
+            cur.execute("INSERT INTO carta_curtidas(carta_id,user_id) VALUES(%s,%s) ON CONFLICT DO NOTHING",(carta_id,user_id))
+            cur.execute("INSERT INTO wishlists(user_id,carta_id) VALUES(%s,%s) ON CONFLICT DO NOTHING",(user_id,carta_id))
+            adicionou_wishlist_auto=cur.rowcount>0
+            if adicionou_wishlist_auto:
+                cur.execute("INSERT INTO curtidas_wishlist_auto(user_id,carta_id) VALUES(%s,%s) ON CONFLICT DO NOTHING",(user_id,carta_id))
+            curtiu=True
         cur.execute("SELECT COUNT(*),COALESCE(BOOL_OR(user_id=%s),FALSE) FROM carta_curtidas WHERE carta_id=%s",(user_id,carta_id)); total,curtiu=cur.fetchone()
         conn.commit(); cur.close(); conn.close()
-        await q.answer("Curtida registrada!" if nova else "Você já curtiu esta carta.",show_alert=not nova)
-        markup=InlineKeyboardMarkup([[InlineKeyboardButton(f"{'❤️' if curtiu else '🤍'} {total}",callback_data=f"carta|curtir|{carta_id}|{q.from_user.id}")]])
+        if ja_curtiu:
+            aviso="Curtida removida e carta retirada da wishlist." if removeu_wishlist_auto else "Curtida removida. A carta continua na wishlist porque já estava nela antes."
+        else:
+            aviso="Curtida registrada e carta adicionada à wishlist." if adicionou_wishlist_auto else "Curtida registrada. A carta já estava na sua wishlist."
+        await q.answer(aviso,show_alert=True)
+        markup=_teclado_curtida(carta_id,q.from_user.id,total,curtiu)
         await q.edit_message_reply_markup(reply_markup=markup)
         return
     if q.from_user.id!=user_id:
