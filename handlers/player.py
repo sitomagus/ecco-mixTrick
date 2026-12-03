@@ -5,7 +5,7 @@ def bind_namespace(namespace):
     """Disponibiliza os helpers compartilhados do ponto de entrada."""
     globals().update({key: value for key, value in namespace.items() if not key.startswith("__")})
 
-__all__ = ["cmd_start", "cmd_comandos", "callback_comandos", "cmd_apelido", "_buscar_usuario_perfil", "_enviar_texto_publico", "_editar_resposta_casamento", "_propor_casamento", "cmd_casar", "callback_casamento", "_notificar_casamento", "cmd_divorciar", "_renderizar_perfil", "_mostrar_perfil", "cmd_perfil", "callback_perfil", "_handler_texto_perfil", "handler_xp_grupo", "cmd_meu_id"]
+__all__ = ["cmd_start", "cmd_comandos", "callback_comandos", "cmd_info", "callback_info", "cmd_apelido", "handler_cadastro_apelido", "callback_cadastro_apelido", "_solicitar_apelido", "_buscar_usuario_perfil", "_enviar_texto_publico", "_editar_resposta_casamento", "_propor_casamento", "cmd_casar", "callback_casamento", "_notificar_casamento", "cmd_divorciar", "_renderizar_perfil", "_mostrar_perfil", "cmd_perfil", "callback_perfil", "_handler_texto_perfil", "handler_xp_grupo", "cmd_meu_id"]
 
 async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     msg = update.effective_message
@@ -16,10 +16,12 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     giros = verificar_usuario(user.id, user.username)
     apelido, tem_apelido = obter_apelido(user.id, user.username)
 
-    dica_apelido = (
-        "\n\n⚠️ <b>Antes de girar, escolha seu apelido único:</b> use <code>/apelido SeuNome</code>."
-        if not tem_apelido else ""
-    )
+    if not tem_apelido:
+        await _solicitar_apelido(msg, context)
+        return
+
+    context.user_data.pop("cadastro_apelido_estado", None)
+    context.user_data.pop("cadastro_apelido_candidato", None)
 
     template_start = obter_texto_publico("start_texto")
     # O texto público pode ter sido salvo com o apelido de quem o editou escrito
@@ -37,12 +39,14 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         template_start = "\n".join(linhas)
     if not re.search(r"(?<![\w/])/comandos(?!\w)", template_start, re.IGNORECASE):
         template_start += "\n• /comandos — Ver todos os comandos disponíveis"
+    if not re.search(r"(?<![\w/])/info(?!\w)", template_start, re.IGNORECASE):
+        template_start += "\n• /info — Conhecer o Ecco-Mix Trick"
 
     texto = renderizar_template(
         template_start,
         apelido=esc(apelido),
         giros=giros,
-        dica_apelido=dica_apelido,
+        dica_apelido="",
         studio="",
     )
 
@@ -69,7 +73,8 @@ async def cmd_comandos(update: Update, context: ContextTypes.DEFAULT_TYPE):
     obrigatorios = [
         ("/start", "• /start ou /ajuda — Abrir o bot e ver as informações iniciais"),
         ("/comandos", "• /comandos ou /comados — Ver esta lista de comandos"),
-        ("/apelido", "• /apelido <code>nome</code> — Definir seu nome de exibição no jogo"),
+        ("/apelido", "• /apelido <code>nome</code> — Registrar seu apelido permanente"),
+        ("/info", "• /info — Guia do Ecco-Mix Trick por páginas"),
         ("/perfil", "• /perfil [pessoa] — Ver seu perfil ou o perfil de outra pessoa"),
         ("/casar", "• /casar <code>@pessoa</code> ou apelido — Fazer uma proposta de casamento"),
         ("/divorciar", "• /divorciar — Encerrar seu casamento"),
@@ -118,7 +123,7 @@ async def callback_comandos(update: Update, context: ContextTypes.DEFAULT_TYPE):
     texto=obter_texto_publico("comandos_texto")
     # Reuse the same normalization and pagination by rebuilding from the canonical list.
     required=[
-        ("/start","• /start ou /ajuda — Abrir o bot e ver as informações iniciais"),("/comandos","• /comandos ou /comados — Ver esta lista de comandos"),("/apelido","• /apelido <code>nome</code> — Definir seu nome de exibição no jogo"),("/perfil","• /perfil [pessoa] — Ver seu perfil ou o perfil de outra pessoa"),("/casar","• /casar <code>@pessoa</code> ou apelido — Fazer uma proposta de casamento"),("/divorciar","• /divorciar — Encerrar seu casamento"),("/meuid","• /meuid — Ver seu ID numérico do Telegram"),("/girar","• /girar — Escolher uma categoria e sortear uma carta; use <code>/girar tudo</code> para mix múltiplo"),("/catalogo","• /catalogo ou /cartas — Ver as cartas cadastradas"),("/colecao","• /colecao ou /col [tag] — Ver sua coleção, opcionalmente filtrada por tag"),("/artista","• /artista <code>nome</code> — Ver seu progresso nos tiers de um artista/personagem"),("/ranking","• /ranking ou /top [nome] — Ver o ranking de jogadores por artista/personagem"),("/tag","• /tag <code>nome</code> — Abrir Minha coleção ou Catálogo de uma tag"),("/carta","• /carta <code>ID ou nome</code> — Ver uma carta e suas cópias no inventário"),("/trocar","• /trocar <code>@pessoa</code> ou apelido — Propor uma troca"),("/doar","• /doar <code>@pessoa</code> ou apelido — Doar cartas usando os botões"),("/wishlist","• /wishlist [pessoa] — Editar sua lista de desejos ou consultar a de alguém"),("/loja","• /loja — Vender cartas por EccoCoins e comprar giros"),("/eventos","• /eventos — Abrir eventos ativos"),("/natalpresente","• /natalpresente <code>@pessoa</code> — Presentear cartas do evento de Natal"),("/pular","• /pular — Pular a dedicatória opcional durante um presente de evento"),
+        ("/start","• /start ou /ajuda — Abrir o bot e ver as informações iniciais"),("/comandos","• /comandos ou /comados — Ver esta lista de comandos"),("/apelido","• /apelido <code>nome</code> — Registrar seu apelido permanente"),("/info","• /info — Guia do Ecco-Mix Trick por páginas"),("/perfil","• /perfil [pessoa] — Ver seu perfil ou o perfil de outra pessoa"),("/casar","• /casar <code>@pessoa</code> ou apelido — Fazer uma proposta de casamento"),("/divorciar","• /divorciar — Encerrar seu casamento"),("/meuid","• /meuid — Ver seu ID numérico do Telegram"),("/girar","• /girar — Escolher uma categoria e sortear uma carta; use <code>/girar tudo</code> para mix múltiplo"),("/catalogo","• /catalogo ou /cartas — Ver as cartas cadastradas"),("/colecao","• /colecao ou /col [tag] — Ver sua coleção, opcionalmente filtrada por tag"),("/artista","• /artista <code>nome</code> — Ver seu progresso nos tiers de um artista/personagem"),("/ranking","• /ranking ou /top [nome] — Ver o ranking de jogadores por artista/personagem"),("/tag","• /tag <code>nome</code> — Abrir Minha coleção ou Catálogo de uma tag"),("/carta","• /carta <code>ID ou nome</code> — Ver uma carta e suas cópias no inventário"),("/trocar","• /trocar <code>@pessoa</code> ou apelido — Propor uma troca"),("/doar","• /doar <code>@pessoa</code> ou apelido — Doar cartas usando os botões"),("/wishlist","• /wishlist [pessoa] — Editar sua lista de desejos ou consultar a de alguém"),("/loja","• /loja — Vender cartas por EccoCoins e comprar giros"),("/eventos","• /eventos — Abrir eventos ativos"),("/natalpresente","• /natalpresente <code>@pessoa</code> — Presentear cartas do evento de Natal"),("/pular","• /pular — Pular a dedicatória opcional durante um presente de evento"),
     ]
     lines=texto.splitlines(); title=lines[0] if lines else "📜 <b>Comandos do Ecco-Mix Trick</b>"; body=[line for line in lines[1:] if line.strip()]; known="\n".join(body)
     for command,line in required:
@@ -131,6 +136,155 @@ async def callback_comandos(update: Update, context: ContextTypes.DEFAULT_TYPE):
     content=f"{title}\n\n"+"\n".join(body[page*size:(page+1)*size])
     await q.edit_message_text(content,parse_mode="HTML",reply_markup=InlineKeyboardMarkup(buttons))
 
+INFO_CHAVES = ("info_inicio", "info_giros", "info_cartas", "info_comunidade", "info_loja_eventos")
+
+def _info_pagina(page: int) -> tuple[str, InlineKeyboardMarkup | None]:
+    page = max(0, min(page, len(INFO_CHAVES) - 1))
+    content = obter_texto_publico(INFO_CHAVES[page])
+    content += f"\n\n🧭 Guia {page + 1}/{len(INFO_CHAVES)}"
+    nav = []
+    if page:
+        nav.append(InlineKeyboardButton("⬅️ Anterior", callback_data=f"info|{page - 1}"))
+    nav.append(InlineKeyboardButton(f"{page + 1}/{len(INFO_CHAVES)}", callback_data="info|noop"))
+    if page + 1 < len(INFO_CHAVES):
+        nav.append(InlineKeyboardButton("Próxima ➡️", callback_data=f"info|{page + 1}"))
+    return content, InlineKeyboardMarkup([nav])
+
+async def cmd_info(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    msg = update.effective_message
+    if not msg:
+        return
+    page = int(context.args[0]) - 1 if context.args and context.args[0].isdigit() else 0
+    content, markup = _info_pagina(page)
+    await msg.reply_text(content, parse_mode="HTML", reply_markup=markup)
+
+async def callback_info(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    if not query:
+        return
+    await query.answer()
+    if query.data.endswith("|noop"):
+        return
+    try:
+        page = int(query.data.split("|", 1)[1])
+    except (ValueError, IndexError):
+        return
+    content, markup = _info_pagina(page)
+    await query.edit_message_text(content, parse_mode="HTML", reply_markup=markup)
+
+async def _solicitar_apelido(msg, context: ContextTypes.DEFAULT_TYPE, texto: str | None = None):
+    context.user_data["cadastro_apelido_estado"] = "digitando"
+    context.user_data.pop("cadastro_apelido_candidato", None)
+    mensagem = texto or obter_texto_publico("cadastro_apelido_prompt")
+    await msg.reply_text(mensagem, parse_mode="HTML")
+
+async def _preparar_apelido(msg, user, context: ContextTypes.DEFAULT_TYPE, nome: str):
+    nome = nome.strip()
+    if not re.fullmatch(r"(?=.*[A-Za-z0-9])[A-Za-z0-9._]+", nome):
+        context.user_data["cadastro_apelido_estado"] = "digitando"
+        await msg.reply_text(
+            "⚠️ Use letras, números, ponto ou sublinhado, sem espaços e sem @. Envie outro nome de usuário:",
+            parse_mode="HTML",
+        )
+        return
+
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute(
+        "SELECT 1 FROM usuarios WHERE LOWER(TRIM(apelido)) = LOWER(%s) AND user_id != %s LIMIT 1",
+        (nome, user.id),
+    )
+    ocupado = cur.fetchone() is not None
+    cur.close()
+    conn.close()
+    if ocupado:
+        context.user_data["cadastro_apelido_estado"] = "digitando"
+        await msg.reply_text(f"🫧 <b>{esc(nome)}</b> já está em uso. Tente outro apelido:", parse_mode="HTML")
+        return
+
+    context.user_data["cadastro_apelido_candidato"] = nome
+    context.user_data["cadastro_apelido_estado"] = "confirmando"
+    keyboard = InlineKeyboardMarkup([
+        [InlineKeyboardButton("✅ Confirmar apelido", callback_data="apelido_registro|confirmar")],
+        [InlineKeyboardButton("✏️ Escolher outro", callback_data="apelido_registro|trocar")],
+    ])
+    await msg.reply_text(
+        renderizar_template(obter_texto_publico("cadastro_apelido_confirmar"), apelido=esc(nome)),
+        parse_mode="HTML",
+        reply_markup=keyboard,
+    )
+
+async def handler_cadastro_apelido(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    msg = update.effective_message
+    user = update.effective_user
+    if not msg or not user or not msg.text or context.user_data.get("cadastro_apelido_estado") != "digitando":
+        return
+    if update.effective_chat and update.effective_chat.type != "private":
+        return
+    if msg.text.startswith("/"):
+        return
+    await _preparar_apelido(msg, user, context, msg.text)
+
+async def callback_cadastro_apelido(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    user = update.effective_user
+    if not query or not user:
+        return
+    action = query.data.split("|", 1)[1]
+    if action == "trocar":
+        await query.answer()
+        context.user_data["cadastro_apelido_estado"] = "digitando"
+        context.user_data.pop("cadastro_apelido_candidato", None)
+        await query.edit_message_text("Envie o nome de usuário novo que deseja usar, sem espaços e sem @:")
+        return
+
+    if action != "confirmar":
+        await query.answer()
+        return
+    nome = context.user_data.get("cadastro_apelido_candidato")
+    if not nome:
+        await query.answer("Essa confirmação expirou. Envie /start para começar de novo.", show_alert=True)
+        return
+
+    verificar_usuario(user.id, user.username)
+    _, ja_cadastrado = obter_apelido(user.id, user.username)
+    if ja_cadastrado:
+        context.user_data.pop("cadastro_apelido_estado", None)
+        context.user_data.pop("cadastro_apelido_candidato", None)
+        await query.answer("Seu apelido já está definido e não pode ser trocado.", show_alert=True)
+        return
+
+    conn = get_db()
+    cur = conn.cursor()
+    try:
+        cur.execute(
+            "UPDATE usuarios SET apelido=%s WHERE user_id=%s AND COALESCE(TRIM(apelido),'')=''",
+            (nome, user.id),
+        )
+        if cur.rowcount != 1:
+            conn.rollback()
+            await query.answer("Não foi possível concluir. Envie /start para conferir seu cadastro.", show_alert=True)
+            return
+        conn.commit()
+    except psycopg2.IntegrityError:
+        conn.rollback()
+        context.user_data["cadastro_apelido_estado"] = "digitando"
+        context.user_data.pop("cadastro_apelido_candidato", None)
+        await query.answer("Esse apelido acabou de ser escolhido por outra pessoa. Tente outro.", show_alert=True)
+        await query.edit_message_text("Esse apelido ficou indisponível. Envie outro apelido para tentar novamente.")
+        return
+    finally:
+        cur.close()
+        conn.close()
+
+    context.user_data.pop("cadastro_apelido_estado", None)
+    context.user_data.pop("cadastro_apelido_candidato", None)
+    await query.answer("Apelido confirmado!")
+    await query.edit_message_text(
+        renderizar_template(obter_texto_publico("cadastro_apelido_concluido"), apelido=esc(nome)),
+        parse_mode="HTML",
+    )
+
 async def cmd_apelido(update: Update, context: ContextTypes.DEFAULT_TYPE):
     msg = update.effective_message
     user = update.effective_user
@@ -139,56 +293,18 @@ async def cmd_apelido(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     verificar_usuario(user.id, user.username)
 
-    novo_apelido = " ".join(" ".join(context.args).split()).strip()
-    if not novo_apelido:
-        atual, _ = obter_apelido(user.id, user.username)
+    atual, tem_apelido = obter_apelido(user.id, user.username)
+    if tem_apelido:
         await msg.reply_text(
-            f"🫧 Seu nome atual no jogo é: <b>{esc(atual)}</b>\n\n"
-            f"Para alterar, envie: <code>/apelido Seu Novo Nome</code>",
-            parse_mode="HTML"
+            f"🫧 Seu apelido é <b>{esc(atual)}</b> e fica fixo após o cadastro.",
+            parse_mode="HTML",
         )
         return
-
-    if len(novo_apelido) < 2 or len(novo_apelido) > 32:
-        await msg.reply_text("⚠️ O apelido precisa ter entre <b>2 e 32</b> caracteres.", parse_mode="HTML")
-        return
-
-    conn = get_db()
-    cur = conn.cursor()
-
-    cur.execute(
-        "SELECT 1 FROM usuarios WHERE LOWER(TRIM(apelido)) = LOWER(%s) AND user_id != %s LIMIT 1",
-        (novo_apelido, user.id)
-    )
-    if cur.fetchone():
-        cur.close()
-        conn.close()
-        await msg.reply_text(
-            f"⚠️ O apelido <b>{esc(novo_apelido)}</b> já está sendo usado por outro jogador. Escolha outro!",
-            parse_mode="HTML"
-        )
-        return
-
-    try:
-        cur.execute("UPDATE usuarios SET apelido = %s WHERE user_id = %s", (novo_apelido, user.id))
-        conn.commit()
-    except psycopg2.IntegrityError:
-        conn.rollback()
-        cur.close()
-        conn.close()
-        await msg.reply_text(
-            f"⚠️ O apelido <b>{esc(novo_apelido)}</b> já está sendo usado por outro jogador. Escolha outro!",
-            parse_mode="HTML"
-        )
-        return
-
-    cur.close()
-    conn.close()
-
-    await msg.reply_text(
-        f"✅ Apelido atualizado para: 🫧 <b>{esc(novo_apelido)}</b>",
-        parse_mode="HTML"
-    )
+    if context.args:
+        nome = " ".join(context.args).strip()
+        await _preparar_apelido(msg, user, context, nome)
+    else:
+        await _solicitar_apelido(msg, context)
 
 async def _buscar_usuario_perfil(identificador: str):
     valor = identificador.strip()
@@ -462,6 +578,9 @@ async def _handler_texto_perfil(update: Update, context: ContextTypes.DEFAULT_TY
 async def handler_xp_grupo(update: Update, context: ContextTypes.DEFAULT_TYPE):
     msg = update.effective_message; user = update.effective_user
     if not msg or not user or user.is_bot or msg.chat.type not in ("group", "supergroup"):
+        return
+    _, tem_apelido = obter_apelido(user.id, user.username)
+    if not tem_apelido:
         return
     verificar_usuario(user.id, user.username)
     conn = get_db(); cur = conn.cursor()

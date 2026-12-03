@@ -13,7 +13,10 @@ def _area_texto_publico(chave: str) -> str:
     if chave.startswith("casamento_divor") or chave == "casamento_sem_ativo": return "/divorciar"
     if chave.startswith("casamento_"): return "/casar"
     if chave == "start_texto": return "/start"
+    if chave == "canal_obrigatorio_prompt": return "/start"
     if chave == "comandos_texto": return "/comandos"
+    if chave.startswith("info_"): return "/info"
+    if chave.startswith("cadastro_apelido_"): return "/start · /apelido"
     if chave == "colecao_texto": return "/colecao"
     if chave.startswith("giro") or chave in ("menu_girar","sem_giros"): return "/girar"
     if chave.startswith("troca_"): return "/trocar"
@@ -35,7 +38,7 @@ def _montar_home_textos(page: int = 0) -> tuple[str, InlineKeyboardMarkup]:
     texto = (
         f"📝 <b>Editor de Textos Públicos e do Studio</b> — Página {page + 1}/{total_paginas}\n"
         f"🎞️ Mídia do /start: {status_midia} · /colecao: {status_midia_colecao}\n"
-        "Digite o número ou busque pelo comando/nome. Ex.: casar, resultado, wishlist ou /colecao."
+        "Digite o número ou busque pelo comando/nome. Ex.: casar, resultado, wishlist, /info ou /start."
     )
 
     botoes = []

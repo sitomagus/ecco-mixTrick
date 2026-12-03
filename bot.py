@@ -79,15 +79,22 @@ TEXTOS_PADRAO = {
         "🍃 Giros disponíveis hoje: <b>{giros}</b>\n\n"
         "<b>Comandos disponíveis:</b>\n"
         "• /girar — Escolher uma categoria e sortear uma carta (ou <code>/girar tudo</code>)\n"
-        "• /apelido <code>nome</code> — Definir seu nome único de exibição no jogo\n"
+        "• /apelido <code>nome</code> — Registrar seu apelido permanente\n"
+        "• /info — Conhecer o Ecco-Mix Trick\n"
         "• /comandos — Ver todos os comandos disponíveis"
         "{dica_apelido}"
+    ),
+    "canal_obrigatorio_prompt": (
+        "🔒 Para começar no Ecco-Mix Trick, entre no canal oficial "
+        "<a href=\"https://t.me/eccomixclub\">@eccomixclub</a> e toque em "
+        "<b>Já entrei · verificar</b>."
     ),
     "comandos_texto": (
         "📜 <b>Comandos do Ecco-Mix Trick</b>\n\n"
         "• /start ou /ajuda — Abrir o bot e ver as informações iniciais\n"
         "• /comandos ou /comados — Ver esta lista de comandos\n"
-        "• /apelido <code>nome</code> — Definir seu nome de exibição no jogo\n"
+        "• /apelido <code>nome</code> — Registrar seu apelido permanente (não pode ser trocado)\n"
+        "• /info — Guia do Ecco-Mix Trick por páginas\n"
         "• /perfil [pessoa] — Ver seu perfil ou o perfil de outra pessoa\n"
         "• /casar <code>@pessoa</code> ou apelido — Fazer uma proposta de casamento\n"
         "• /divorciar — Encerrar seu casamento\n"
@@ -106,6 +113,45 @@ TEXTOS_PADRAO = {
         "• /eventos — Abrir eventos ativos\n"
         "• /natalpresente <code>@pessoa</code> — Presentear carta(s) do evento de Natal\n"
         "• /pular — Pular a dedicatória opcional durante um presente de evento"
+    ),
+    "info_inicio": (
+        "📘 <b>Bem-vinde ao Ecco-Mix Trick!</b>\n\n"
+        "Aqui você coleciona cartas, completa álbuns e interage com outros jogadores.\n\n"
+        "Use /start para abrir seu painel e /comandos para consultar a lista completa de comandos."
+    ),
+    "info_giros": (
+        "🎲 <b>Giros e catálogo</b>\n\n"
+        "Use /girar para escolher onde procurar cartas. Você recebe 10 giros por dia; eles recarregam à meia-noite (horário de São Paulo) e acumulam.\n\n"
+        "No catálogo, explore as cartas cadastradas. Em /girar tudo, faça vários giros de uma vez."
+    ),
+    "info_cartas": (
+        "🎴 <b>Cartas e coleção</b>\n\n"
+        "Use /colecao para ver suas cartas e quantas cópias possui. /carta permite consultar uma carta pelo nome ou ID; /tag e /col ajudam a explorar cartas agrupadas por tags.\n\n"
+        "Sua wishlist ajuda a acompanhar as cartas que está procurando."
+    ),
+    "info_comunidade": (
+        "🫧 <b>Seu perfil e a comunidade</b>\n\n"
+        "No /perfil, personalize sua bio, música favorita e carta favorita. A interação nos grupos do bot também gera XP.\n\n"
+        "Você pode propor casamento, trocar cartas ou doar cartas para outras pessoas. Confira as regras de cada ação nos respectivos comandos."
+    ),
+    "info_loja_eventos": (
+        "💠 <b>Loja e eventos</b>\n\n"
+        "Na /loja, venda cartas por EccoCoins e use as moedas para comprar giros.\n\n"
+        "Use /eventos para conferir as atividades disponíveis. Presentes e recursos de evento podem ter regras próprias, mostradas no menu do evento."
+    ),
+    "cadastro_apelido_prompt": (
+        "✨ <b>Bem-vinde ao Ecco-Mix Trick!</b>\n\n"
+        "Escolha seu nome de usuário para o jogo. Ele será único e ficará fixo depois da confirmação.\n"
+        "Use letras, números, ponto ou sublinhado, sem espaços e sem @. O bot não define um tamanho máximo.\n\n"
+        "Envie o nome que quer usar:"
+    ),
+    "cadastro_apelido_confirmar": (
+        "Seu nome no jogo será <b>{apelido}</b>.\n\n"
+        "Depois de confirmar, ele não poderá ser alterado. Quer usar esse apelido?"
+    ),
+    "cadastro_apelido_concluido": (
+        "✅ Cadastro concluído! Seu nome no Ecco-Mix Trick é <b>{apelido}</b> e ficará fixo.\n\n"
+        "📘 Use /info para conhecer o bot ou /comandos para ver a lista completa de comandos."
     ),
     "colecao_texto": (
         "🫧 <b>{titulo}</b>\n"
@@ -208,10 +254,19 @@ TEXTOS_META = {
         "titulo": "🚀 Texto do /start",
         "vars": "{apelido}, {giros}, {dica_apelido}",
     },
+    "canal_obrigatorio_prompt": {"titulo": "📣 Entrada obrigatória no canal", "vars": "(sem variáveis obrigatórias)"},
     "comandos_texto": {
         "titulo": "📜 Texto do /comandos",
         "vars": "(sem variáveis obrigatórias)",
     },
+    "info_inicio": {"titulo": "📘 /info · Boas-vindas", "vars": "(sem variáveis obrigatórias)"},
+    "info_giros": {"titulo": "🎲 /info · Giros", "vars": "(sem variáveis obrigatórias)"},
+    "info_cartas": {"titulo": "🎴 /info · Cartas", "vars": "(sem variáveis obrigatórias)"},
+    "info_comunidade": {"titulo": "🫧 /info · Comunidade", "vars": "(sem variáveis obrigatórias)"},
+    "info_loja_eventos": {"titulo": "💠 /info · Loja e eventos", "vars": "(sem variáveis obrigatórias)"},
+    "cadastro_apelido_prompt": {"titulo": "✨ Cadastro de apelido · Instrução", "vars": "(sem variáveis obrigatórias)"},
+    "cadastro_apelido_confirmar": {"titulo": "🫧 Cadastro de apelido · Confirmação", "vars": "{apelido}"},
+    "cadastro_apelido_concluido": {"titulo": "✅ Cadastro de apelido · Conclusão", "vars": "{apelido}"},
     "colecao_texto": {
         "titulo": "🎴 Texto do /colecao",
         "vars": "{titulo}, {itens}, {copias}, {qtd_cartas}, {pagina}, {paginas}",
@@ -1294,7 +1349,7 @@ async def main():
         states={
             TX_HOME: [
                 CallbackQueryHandler(txmgr_callback, pattern=r"^txmgr\|(item\||page\||searchpage\||noop$|start_media$|tiers$|close$)"),
-                CommandHandler(["start","ajuda","comandos","comados","apelido","perfil","casar","divorciar","meuid","girar","catalogo","cartas","colecao","col","artista","ranking","top","tag","carta","trocar","doar","wishlist","loja","eventos","natalpresente","pular"],txmgr_selecionar_texto),
+                CommandHandler(["start","ajuda","comandos","comados","apelido","info","perfil","casar","divorciar","meuid","girar","catalogo","cartas","colecao","col","artista","ranking","top","tag","carta","trocar","doar","wishlist","loja","eventos","natalpresente","pular"],txmgr_selecionar_texto),
                 MessageHandler(filters.TEXT & ~filters.COMMAND,txmgr_selecionar_texto),
             ],
             TX_VIEW: [CallbackQueryHandler(txmgr_callback, pattern=r"^txmgr\|(edit$|reset$|home$|text_media\||del_text_media\|)")],
@@ -1332,7 +1387,10 @@ async def main():
     app.add_handler(CommandHandler(["start", "ajuda"], cmd_start))
     app.add_handler(CommandHandler(["comandos", "comados"], cmd_comandos))
     app.add_handler(CallbackQueryHandler(callback_comandos, pattern=r"^comandos\|"))
+    app.add_handler(CommandHandler("info", cmd_info))
+    app.add_handler(CallbackQueryHandler(callback_info, pattern=r"^info\|"))
     app.add_handler(CommandHandler("apelido", cmd_apelido))
+    app.add_handler(CallbackQueryHandler(callback_cadastro_apelido, pattern=r"^apelido_registro\|"))
     app.add_handler(CommandHandler("perfil", cmd_perfil))
     app.add_handler(CallbackQueryHandler(callback_perfil, pattern=r"^perfil\|"))
     app.add_handler(CommandHandler("casar", cmd_casar))
@@ -1399,6 +1457,7 @@ async def main():
     # Listener de quantidade personalizada de giros (group=1 para não conflitar com wizards admin)
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handler_custom_spin_texto), group=1)
     app.add_handler(MessageHandler(filters.ALL, handler_xp_grupo), group=2)
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handler_cadastro_apelido), group=3)
 
     async def handle_webhook(request):
         try:
@@ -1436,7 +1495,8 @@ async def main():
         BotCommand("start", "Abrir o bot"),
         BotCommand("ajuda", "Abrir o bot"),
         BotCommand("girar", "Sortear cartas (ex: /girar, /girar 5, /girar tudo)"),
-        BotCommand("apelido", "Definir seu apelido único no jogo"),
+        BotCommand("apelido", "Registrar seu apelido permanente"),
+        BotCommand("info", "Guia do Ecco-Mix Trick"),
         BotCommand("perfil", "Ver e editar seu perfil"),
         BotCommand("casar", "Propor casamento a outro jogador"),
         BotCommand("divorciar", "Encerrar seu casamento"),

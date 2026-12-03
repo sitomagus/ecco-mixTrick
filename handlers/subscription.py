@@ -76,17 +76,52 @@ async def handler_acesso_canal(update: Update, context: ContextTypes.DEFAULT_TYP
                 pass
             await cmd_start(update, context)
             raise ApplicationHandlerStop
+
+        if query and query.data.startswith("apelido_registro|"):
+            return
+
+        if chat.type == "private":
+            estado_cadastro = context.user_data.get("cadastro_apelido_estado")
+            message = update.effective_message
+            if estado_cadastro == "digitando" and not query and message and message.text and not message.text.startswith("/"):
+                return
+            if estado_cadastro == "confirmando" and not query and message and message.text and not message.text.startswith("/"):
+                await message.reply_text("Use os botões da mensagem anterior para confirmar ou escolher outro apelido.")
+                raise ApplicationHandlerStop
+
+            _, tem_apelido = obter_apelido(user.id, user.username)
+            if not tem_apelido:
+                comando = ""
+                if message and message.text and message.text.startswith("/"):
+                    comando = message.text.split(maxsplit=1)[0].split("@", 1)[0].lower()
+                if comando in ("/start", "/ajuda", "/apelido"):
+                    return
+                if query:
+                    await query.answer("Conclua primeiro o cadastro do seu apelido.", show_alert=True)
+                    if estado_cadastro not in ("digitando", "confirmando"):
+                        await _solicitar_apelido(message, context)
+                else:
+                    await _solicitar_apelido(message, context)
+                raise ApplicationHandlerStop
+            return
+
+        # Em grupos, encaminha novos jogadores ao privado para concluir o nome.
+        _, tem_apelido = obter_apelido(user.id, user.username)
+        if not tem_apelido:
+            if query:
+                await query.answer("Abra o privado do bot e envie /start para cadastrar seu apelido.", show_alert=True)
+            elif update.effective_message:
+                await update.effective_message.reply_text(
+                    "Abra o privado do Ecco-Mix Trick e envie /start para cadastrar seu apelido permanente."
+                )
+            raise ApplicationHandlerStop
         return
 
     if verificando:
         await query.answer("Ainda não aparece sua inscrição. Entre no canal e tente de novo.", show_alert=True)
         raise ApplicationHandlerStop
 
-    texto = (
-        "🔒 Para usar o Ecco-Mix Trick, entre no nosso canal oficial "
-        "<a href=\"https://t.me/eccomixclub\">@eccomixclub</a> e depois toque em "
-        "<b>Já entrei · verificar</b>."
-    )
+    texto = obter_texto_publico("canal_obrigatorio_prompt")
     if query:
         await query.answer("Entre no canal oficial para continuar.", show_alert=True)
         await context.bot.send_message(
