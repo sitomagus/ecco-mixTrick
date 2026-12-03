@@ -26,47 +26,46 @@ def _area_texto_publico(chave: str) -> str:
     return "Público"
 
 def _montar_home_textos(page: int = 0) -> tuple[str, InlineKeyboardMarkup]:
-    tem_midia_start = bool(obter_config_valor("start_media_id", ""))
-    status_midia = "✅ GIF/Foto ativo" if tem_midia_start else "➖ Sem mídia"
-    tem_midia_colecao = bool(obter_config_valor("texto_midia_colecao_texto_id", ""))
-    status_midia_colecao = "✅ GIF/Foto ativo" if tem_midia_colecao else "➖ Sem mídia"
-    chaves = list(TEXTOS_META)
-    page_size = 6
-    total_paginas = max(1, (len(chaves) + page_size - 1) // page_size)
-    page = max(0, min(page, total_paginas - 1))
-
     texto = (
-        f"📝 <b>Editor de Textos Públicos e do Studio</b> — Página {page + 1}/{total_paginas}\n"
-        f"🎞️ Mídia do /start: {status_midia} · /colecao: {status_midia_colecao}\n"
-        "Digite o número ou busque pelo comando/nome. Ex.: casar, resultado, wishlist, /info ou /start."
+        "📝 <b>Editor de mensagens</b>\n\n"
+        "Digite o comando ou assunto que quer editar. Ex.: <code>/girar</code>, <code>casamento</code>, "
+        "<code>wishlist</code> ou <code>/info</code>.\n\n"
+        "Vou mostrar as mensagens correspondentes em botões. Toque em uma para editar."
     )
-
-    botoes = []
-    itens=chaves[page * page_size:(page + 1) * page_size]
-    inicio=page*page_size+1
-    texto += "\n\n" + "\n".join(f"<b>{index:02d}.</b> {_area_texto_publico(chave)} — {TEXTOS_META[chave]['titulo']}" for index,chave in enumerate(itens,start=inicio))
-    if total_paginas > 1:
-        nav = []
-        if page > 0:
-            nav.append(InlineKeyboardButton("⬅️ Anterior", callback_data=f"txmgr|page|{page - 1}"))
-        nav.append(InlineKeyboardButton(f"{page + 1}/{total_paginas}", callback_data="txmgr|noop"))
-        if page + 1 < total_paginas:
-            nav.append(InlineKeyboardButton("Próxima ➡️", callback_data=f"txmgr|page|{page + 1}"))
-        botoes.append(nav)
-    return texto, InlineKeyboardMarkup(botoes) if botoes else None
+    botoes = [
+        [
+            InlineKeyboardButton("🎞 Mídia do /start", callback_data="txmgr|start_media"),
+            InlineKeyboardButton("🎨 Emojis dos tiers", callback_data="txmgr|tiers"),
+        ],
+        [InlineKeyboardButton("✖️ Fechar editor", callback_data="txmgr|close")],
+    ]
+    return texto, InlineKeyboardMarkup(botoes)
 
 def _montar_resultados_busca_textos(chaves: list[str], page: int = 0) -> tuple[str, InlineKeyboardMarkup | None]:
-    size=6; pages=max(1,(len(chaves)+size-1)//size); page=max(0,min(page,pages-1))
-    parte=chaves[page*size:(page+1)*size]
-    linhas=[f"🔎 <b>Resultados da busca</b> — Página {page+1}/{pages}"]
-    linhas.extend(f"<b>{i:02d}.</b> {_area_texto_publico(k)} — {TEXTOS_META[k]['titulo']}" for i,k in enumerate(parte,start=1))
-    linhas.append("\nDigite o número para abrir; refine a busca digitando outro termo.")
-    if pages<=1: return "\n".join(linhas),None
-    nav=[]
-    if page: nav.append(InlineKeyboardButton("⬅️ Anterior",callback_data=f"txmgr|searchpage|{page-1}"))
-    nav.append(InlineKeyboardButton(f"{page+1}/{pages}",callback_data="txmgr|noop"))
-    if page+1<pages: nav.append(InlineKeyboardButton("Próxima ➡️",callback_data=f"txmgr|searchpage|{page+1}"))
-    return "\n".join(linhas),InlineKeyboardMarkup([nav])
+    size = 6
+    pages = max(1, (len(chaves) + size - 1) // size)
+    page = max(0, min(page, pages - 1))
+    parte = chaves[page * size:(page + 1) * size]
+    botoes = []
+    for chave in parte:
+        titulo = f"{_area_texto_publico(chave)} · {TEXTOS_META[chave]['titulo']}"
+        if len(titulo) > 60:
+            titulo = titulo[:57] + "…"
+        botoes.append([InlineKeyboardButton(titulo, callback_data=f"txmgr|item|{chave}")])
+
+    if pages > 1:
+        nav = []
+        if page:
+            nav.append(InlineKeyboardButton("⬅️", callback_data=f"txmgr|searchpage|{page - 1}"))
+        nav.append(InlineKeyboardButton(f"{page + 1}/{pages}", callback_data="txmgr|noop"))
+        if page + 1 < pages:
+            nav.append(InlineKeyboardButton("➡️", callback_data=f"txmgr|searchpage|{page + 1}"))
+        botoes.append(nav)
+    botoes.append([InlineKeyboardButton("⬅️ Nova busca", callback_data="txmgr|home")])
+    titulo = f"🔎 <b>{len(chaves)} mensagens encontradas</b>"
+    if pages > 1:
+        titulo += f" · Página {page + 1}/{pages}"
+    return titulo + "\nToque na mensagem que deseja editar:", InlineKeyboardMarkup(botoes)
 
 def _montar_view_texto(chave: str) -> tuple[str, InlineKeyboardMarkup]:
     meta = TEXTOS_META[chave]
@@ -153,29 +152,14 @@ async def txmgr_selecionar_texto(update: Update, context: ContextTypes.DEFAULT_T
         await msg.reply_text(texto,reply_markup=markup,parse_mode="HTML")
         return TX_TIERS_MENU
 
-    resultados=context.user_data.get("tx_busca_resultados")
     if term.isdigit():
-        numero=int(term)
-        if resultados:
-            page=context.user_data.get("tx_busca_page",0); parte=resultados[page*6:(page+1)*6]
-            if 1<=numero<=len(parte): chave=parte[numero-1]
-            else:
-                await msg.reply_text("Digite um dos números exibidos na página.")
-                return TX_HOME
-        else:
-            keys=list(TEXTOS_META); page=context.user_data.get("tx_page",0); start=page*6; parte=keys[start:start+6]
-            if start+1<=numero<=start+len(parte): chave=keys[numero-1]
-            elif 1<=numero<=len(parte): chave=parte[numero-1]
-            else:
-                await msg.reply_text("Digite um dos números desta página ou pesquise pelo comando/título.")
-                return TX_HOME
-        context.user_data.pop("tx_busca_resultados",None)
-        context.user_data["tx_chave"]=chave
-        texto,markup=_montar_view_texto(chave)
-        await msg.reply_text(texto,reply_markup=markup,parse_mode="HTML")
-        return TX_VIEW
+        await msg.reply_text("Digite o comando ou o assunto da mensagem, por exemplo <code>/girar</code> ou <code>casamento</code>.", parse_mode="HTML")
+        return TX_HOME
 
     busca=term
+    if not busca:
+        await msg.reply_text("Digite o comando ou assunto que quer editar, por exemplo <code>/colecao</code>.", parse_mode="HTML")
+        return TX_HOME
     matches=[k for k in TEXTOS_META if busca in _area_texto_publico(k).casefold().lstrip("/") or busca in TEXTOS_META[k]["titulo"].casefold()]
     if not matches:
         await msg.reply_text("Não encontrei esse comando ou texto. Tente outra palavra, como ‘casar’, ‘resultado’ ou ‘wishlist’.")
@@ -206,6 +190,8 @@ async def txmgr_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return ConversationHandler.END
 
     if acao == "home":
+        context.user_data.pop("tx_busca_resultados", None)
+        context.user_data.pop("tx_busca_page", None)
         await query.answer()
         texto, markup = _montar_home_textos(context.user_data.get("tx_page", 0))
         await query.edit_message_text(texto, reply_markup=markup, parse_mode="HTML")
