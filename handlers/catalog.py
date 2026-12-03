@@ -424,26 +424,51 @@ async def _mostrar_colecao(target, user_id: int, username: str | None = None, pa
     cur = conn.cursor()
     if tag_name:
         cur.execute("""
-            SELECT c.id, c.nome, c.tier, SUM(i.quantidade)
+            SELECT c.id, c.nome, c.tier, SUM(i.quantidade), c.categoria_id,
+                   c.subcategoria_id, c.subsubcategoria_id, c.event_id,
+                   cat.usa_tiers, e.nome
             FROM inventario i
             JOIN cartas c ON c.id = i.carta_id
+            JOIN categorias cat ON cat.id = c.categoria_id
+            LEFT JOIN eventos e ON e.id = c.event_id
             JOIN carta_tags ct ON ct.carta_id = c.id
             JOIN tags t ON t.id = ct.tag_id
             WHERE i.user_id = %s AND i.quantidade > 0 AND LOWER(t.nome) = LOWER(%s)
-            GROUP BY c.id, c.nome, c.tier
+            GROUP BY c.id, c.nome, c.tier, cat.usa_tiers, e.nome
             ORDER BY c.id
         """, (user_id, tag_name))
     else:
         cur.execute("""
-            SELECT c.id, c.nome, c.tier, SUM(i.quantidade)
+            SELECT c.id, c.nome, c.tier, SUM(i.quantidade), c.categoria_id,
+                   c.subcategoria_id, c.subsubcategoria_id, c.event_id,
+                   cat.usa_tiers, e.nome
             FROM inventario i JOIN cartas c ON c.id = i.carta_id
+            JOIN categorias cat ON cat.id = c.categoria_id
+            LEFT JOIN eventos e ON e.id = c.event_id
             WHERE i.user_id = %s AND i.quantidade > 0
-            GROUP BY c.id, c.nome, c.tier
+            GROUP BY c.id, c.nome, c.tier, cat.usa_tiers, e.nome
             ORDER BY c.id
         """, (user_id,))
     rows = cur.fetchall()
+    cur.execute("""
+        SELECT c.nome, c.categoria_id, c.subcategoria_id, c.subsubcategoria_id,
+               c.event_id, cat.usa_tiers, c.tier, (i.carta_id IS NOT NULL)
+        FROM cartas c
+        JOIN categorias cat ON cat.id = c.categoria_id
+        LEFT JOIN inventario i ON i.carta_id = c.id AND i.user_id = %s AND i.quantidade > 0
+    """, (user_id,))
+    progresso_rows = cur.fetchall()
     cur.close()
     conn.close()
+
+    progresso = {}
+    for nome, cat_id, sub_id, subsub_id, event_id, usa_tiers, tier, possui in progresso_rows:
+        chave = (nome.strip().casefold(), cat_id, sub_id, subsub_id, event_id)
+        status = progresso.setdefault(chave, {"total": 0, "obtidas": 0, "ss_plus": False, "unitaria": False})
+        status["total"] += 1
+        status["obtidas"] += int(bool(possui))
+        status["ss_plus"] = status["ss_plus"] or (tier == 6 and bool(possui))
+        status["unitaria"] = status["unitaria"] or (not usa_tiers or event_id is not None)
 
     tags_por_carta = _tags_por_carta([row[0] for row in rows])
     apelido, _ = obter_apelido(user_id, username or "")
@@ -456,9 +481,26 @@ async def _mostrar_colecao(target, user_id: int, username: str | None = None, pa
         page = max(0, min(page, pages - 1))
         page_rows = rows[page * page_size:(page + 1) * page_size]
         item_lines = []
-        for card_id, card_name, tier, quantity in page_rows:
+        for card_id, card_name, tier, quantity, cat_id, sub_id, subsub_id, event_id, usa_tiers, event_name in page_rows:
+            chave = (card_name.strip().casefold(), cat_id, sub_id, subsub_id, event_id)
+            status = progresso.get(chave, {"total": 0, "obtidas": 0, "ss_plus": False, "unitaria": False})
+            indicadores = []
+            if status["ss_plus"]:
+                indicadores.append("✴️")
+            completo = status["total"] > 0 and status["obtidas"] == status["total"]
+            if completo:
+                indicadores.append("❇️")
+            if status["unitaria"] or not completo:
+                indicadores.append("🛜")
+            if event_id is not None:
+                rotulo_tier = f"Evento: {esc(event_name or 'evento')}"
+            elif not usa_tiers:
+                rotulo_tier = "Unitária"
+            else:
+                rotulo_tier = TIERS_CONFIG[tier]["curto"]
             item_lines.append(
-                f"{obter_emoji_tier(tier)} <b>{card_id}.</b> {esc(card_name)} <i>({quantity}x)</i>"
+                f"{' '.join(indicadores)} <b>{card_id}.</b> {esc(card_name)} "
+                f"<i>[{rotulo_tier}]</i> <i>({quantity}x)</i>"
             )
             tags_text = _texto_tags([card_id], tags_por_carta)
             if tags_text:
@@ -476,6 +518,14 @@ async def _mostrar_colecao(target, user_id: int, username: str | None = None, pa
             pagina=page + 1,
             paginas=pages,
         )
+        legenda = (
+            "📌 <b>Indicadores da coleção</b>\n"
+            "✴️ Você possui uma carta SS+ deste personagem/artista.\n"
+            "❇️ Você obteve todas as cartas cadastradas deste conjunto.\n"
+            "🛜 O conjunto é unitário/de evento ou ainda está incompleto."
+        )
+        if "📌 <b>Indicadores da coleção</b>" not in text:
+            text += "\n\n" + legenda
         if not media_id or len(text) <= 950 or page_size <= 1:
             break
         page_size -= 1

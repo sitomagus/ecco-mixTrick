@@ -127,6 +127,7 @@ TEXTOS_PADRAO = {
     "info_cartas": (
         "🎴 <b>Cartas e coleção</b>\n\n"
         "Use /colecao para ver suas cartas e quantas cópias possui. /carta permite consultar uma carta pelo nome ou ID; /tag e /col ajudam a explorar cartas agrupadas por tags.\n\n"
+        "Na /colecao: ✴️ indica que você possui uma carta SS+ daquele conjunto; ❇️ indica que obteve todas as cartas cadastradas; 🛜 indica coleção unitária/de evento ou ainda incompleta. A legenda também aparece no álbum.\n\n"
         "Sua wishlist ajuda a acompanhar as cartas que está procurando."
     ),
     "info_comunidade": (
