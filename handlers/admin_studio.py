@@ -5,7 +5,7 @@ def bind_namespace(namespace):
     """Disponibiliza os helpers compartilhados do ponto de entrada."""
     globals().update({key: value for key, value in namespace.items() if not key.startswith("__")})
 
-__all__ = ["bloqueio_nao_admin", "_studio_teclado", "_mostrar_studio", "studio_ui_callback", "_mostrar_lista_admins", "_mostrar_permissoes_equipe", "_mostrar_banimentos", "handler_banimento_pesquisa", "handler_usuario_banido", "handler_studio_moldura_media", "cmd_studio_help", "studio_menu_callback", "cmd_set_moldura", "cmd_rem_moldura", "cmd_status_molduras", "cmd_lista_cat", "cmd_edit_cat", "cmd_edit_sub", "cmd_del_carta", "cmd_deleteall", "callback_deleteall", "cmd_moverartista", "iniciar_movimento_artista", "studio_moverartista_start", "_montar_lista_artistas_mover", "studio_moverartista_lista_callback", "studio_moverartista_buscar", "studio_moverartista_receber_nome", "studio_moverartista_cancelar", "callback_moverartista", "_salvar_movimento_artista", "cmd_dar_giros", "_teclado_dargiros", "_dar_giros_alvo", "callback_dargiros", "cmd_add_adm", "cmd_add_editor", "cmd_ver_adms", "cmd_rem_adm"]
+__all__ = ["bloqueio_nao_admin", "_studio_teclado", "_mostrar_studio", "studio_ui_callback", "studio_filter_tier_cmd", "_mostrar_lista_admins", "_mostrar_permissoes_equipe", "_mostrar_banimentos", "handler_banimento_pesquisa", "handler_usuario_banido", "handler_studio_moldura_media", "cmd_studio_help", "studio_menu_callback", "cmd_set_moldura", "cmd_rem_moldura", "cmd_status_molduras", "cmd_lista_cat", "cmd_edit_cat", "cmd_edit_sub", "cmd_del_carta", "cmd_deleteall", "callback_deleteall", "cmd_moverartista", "iniciar_movimento_artista", "studio_moverartista_start", "_montar_lista_artistas_mover", "studio_moverartista_lista_callback", "studio_moverartista_buscar", "studio_moverartista_receber_nome", "studio_moverartista_cancelar", "callback_moverartista", "_salvar_movimento_artista", "cmd_dar_giros", "_teclado_dargiros", "_dar_giros_alvo", "callback_dargiros", "cmd_add_adm", "cmd_add_editor", "cmd_ver_adms", "cmd_rem_adm"]
 
 async def bloqueio_nao_admin(update: Update) -> bool:
     return not eh_admin(update.effective_user.id)
@@ -18,6 +18,8 @@ def _studio_teclado(page: int, user_id: int) -> InlineKeyboardMarkup:
             for key in ("cartas","categorias","catalogo","mover"):
                 if key not in allowed: continue
                 a,ca,b,cb=routes[key]; botoes.append([InlineKeyboardButton(a,callback_data=ca)] if not b else [InlineKeyboardButton(a,callback_data=ca),InlineKeyboardButton(b,callback_data=cb)])
+            if "cartas" in allowed:
+                botoes.append([InlineKeyboardButton("🔎 Filtrar cartas por Tier", callback_data="studio_ui|filter_tier")])
         elif page==1:
             if "textos" in allowed: botoes.append([InlineKeyboardButton("📝 Textos públicos",callback_data="studio_go|textos")])
             if "tags" in allowed: botoes.append([InlineKeyboardButton("🏷️ Gerenciar tags",callback_data="studio_ui|tags")])
@@ -39,6 +41,8 @@ def _studio_teclado(page: int, user_id: int) -> InlineKeyboardMarkup:
             [InlineKeyboardButton("🗂️ Categorias", callback_data="studio_go|categorias"), InlineKeyboardButton("📚 Catálogo", callback_data="studio_go|catalogo")],
             [InlineKeyboardButton("📦 Mover artista", callback_data="studio_go|moverartista")],
         ]
+        if tem_permissao(user_id, "cartas"):
+            botoes.append([InlineKeyboardButton("🔎 Filtrar cartas por Tier", callback_data="studio_ui|filter_tier")])
     elif page == 1:
         botoes = [
             [InlineKeyboardButton("📝 Textos públicos", callback_data="studio_go|textos")],
@@ -69,12 +73,94 @@ async def _mostrar_studio(target, user_id: int, page: int = 0):
     texto = obter_texto_publico("studio_inicio_editor" if editor_only else "studio_inicio_admin")
     await target.reply_text(texto, reply_markup=_studio_teclado(page, user_id), parse_mode="HTML")
 
+def _teclado_filtro_tier():
+    botoes = []
+    linha = []
+    for tier in range(1, 7):
+        emoji = texto_limpo_botao(obter_emoji_tier(tier))
+        linha.append(InlineKeyboardButton(
+            f"{emoji} {TIERS_CONFIG[tier]['curto']}",
+            callback_data=f"studio_ui|filter_page|{tier}|0",
+        ))
+        if len(linha) == 2:
+            botoes.append(linha)
+            linha = []
+    if linha:
+        botoes.append(linha)
+    botoes.append([InlineKeyboardButton("⬅️ Voltar ao Studio", callback_data="studio_ui|page|0")])
+    return InlineKeyboardMarkup(botoes)
+
+def _listar_cartas_por_tier(tier: int, page: int = 0):
+    page_size = 10
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("""
+        SELECT COUNT(*) FROM cartas c JOIN categorias cat ON cat.id=c.categoria_id
+        WHERE c.tier=%s AND c.event_id IS NULL AND cat.usa_tiers=TRUE
+    """, (tier,))
+    total = cur.fetchone()[0]
+    pages = max(1, (total + page_size - 1) // page_size)
+    page = max(0, min(page, pages - 1))
+    cur.execute("""
+        SELECT c.id, c.nome, cat.id, cat.nome, c.subcategoria_id, sub.nome,
+               c.subsubcategoria_id, subsub.nome
+        FROM cartas c
+        JOIN categorias cat ON cat.id=c.categoria_id
+        LEFT JOIN subcategorias sub ON sub.id=c.subcategoria_id
+        LEFT JOIN subsubcategorias subsub ON subsub.id=c.subsubcategoria_id
+        WHERE c.tier=%s AND c.event_id IS NULL AND cat.usa_tiers=TRUE
+        ORDER BY cat.nome, sub.nome NULLS FIRST, subsub.nome NULLS FIRST, c.nome, c.id
+        LIMIT %s OFFSET %s
+    """, (tier, page_size, page * page_size))
+    cartas = cur.fetchall()
+    cur.close(); conn.close()
+
+    linhas = [f"🔎 <b>Cartas {esc(TIERS_CONFIG[tier]['nome'])}</b> — {total} no catálogo"]
+    if cartas:
+        for carta_id, nome, cat_id, cat_nome, sub_id, sub_nome, subsub_id, subsub_nome in cartas:
+            _, local = formatar_local_carta(cat_id, cat_nome, sub_id, sub_nome, subsub_id, subsub_nome)
+            linhas.append(f"• <code>#{carta_id}</code> {esc(nome)} — {local}")
+    else:
+        linhas.append("Nenhuma carta cadastrada neste tier.")
+    linhas.append("\nUse <code>/editcarta ID</code> para editar uma carta da lista.")
+
+    botoes = []
+    if pages > 1:
+        nav = []
+        if page > 0:
+            nav.append(InlineKeyboardButton("⬅️", callback_data=f"studio_ui|filter_page|{tier}|{page-1}"))
+        nav.append(InlineKeyboardButton(f"{page+1}/{pages}", callback_data="studio_ui|filter_noop"))
+        if page + 1 < pages:
+            nav.append(InlineKeyboardButton("➡️", callback_data=f"studio_ui|filter_page|{tier}|{page+1}"))
+        botoes.append(nav)
+    botoes.append([InlineKeyboardButton("🔄 Escolher outro tier", callback_data="studio_ui|filter_tier")])
+    botoes.append([InlineKeyboardButton("⬅️ Voltar ao Studio", callback_data="studio_ui|page|0")])
+    return "\n".join(linhas), InlineKeyboardMarkup(botoes)
+
+async def studio_filter_tier_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user = update.effective_user
+    msg = update.effective_message
+    if not user or not msg or not tem_permissao(user.id, "cartas"):
+        if msg:
+            await msg.reply_text("Esse filtro está disponível para editores com acesso a cartas.")
+        return
+    if not context.args:
+        await msg.reply_text("🔎 <b>Filtrar cartas por Tier</b>\nEscolha um tier:", reply_markup=_teclado_filtro_tier(), parse_mode="HTML")
+        return
+    argumento = context.args[0].strip().upper()
+    tier = 6 if argumento in ("SS", "SS+") else (int(argumento) if argumento.isdigit() and 1 <= int(argumento) <= 5 else None)
+    if tier not in TIERS_CONFIG:
+        await msg.reply_text("Use <code>/filtrartier</code> para escolher por botão, um número de <code>1</code> a <code>5</code> ou <code>SS+</code>.", parse_mode="HTML")
+        return
+    texto, teclado = _listar_cartas_por_tier(tier, 0)
+    await msg.reply_text(texto, reply_markup=teclado, parse_mode="HTML")
+
 async def studio_ui_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     q = update.callback_query
     if not eh_editor(q.from_user.id):
         await q.answer("Apenas equipe autorizada.", show_alert=True); return
     p = q.data.split("|"); action = p[1]
-    permission_by_action={"tags":"tags","molduras":"molduras_eventos","molduratri":"molduras_eventos","moldurafile":"molduras_eventos","molduradel":"molduras_eventos","ban":"banimentos","bansearch":"banimentos","banpage":"banimentos","banconfirm":"banimentos","unban":"banimentos","help_dargiros":"giros","admins":"equipe"}
+    permission_by_action={"tags":"tags","molduras":"molduras_eventos","molduratri":"molduras_eventos","moldurafile":"molduras_eventos","molduradel":"molduras_eventos","ban":"banimentos","bansearch":"banimentos","banpage":"banimentos","banconfirm":"banimentos","unban":"banimentos","help_dargiros":"giros","admins":"equipe","filter_tier":"cartas","filter_page":"cartas","filter_noop":"cartas"}
     required=permission_by_action.get(action)
     if required == "equipe":
         if q.from_user.id not in SUPER_ADMINS:
@@ -85,6 +171,20 @@ async def studio_ui_callback(update: Update, context: ContextTypes.DEFAULT_TYPE)
         await q.answer("Você não tem essa permissão.",show_alert=True); return
     if action == "noop":
         await q.answer(); return
+    if action == "filter_noop":
+        await q.answer(); return
+    if action == "filter_tier":
+        await q.answer()
+        await q.edit_message_text("🔎 <b>Filtrar cartas por Tier</b>\nEscolha um tier:", reply_markup=_teclado_filtro_tier(), parse_mode="HTML")
+        return
+    if action == "filter_page":
+        tier, page = int(p[2]), int(p[3])
+        if tier not in TIERS_CONFIG:
+            await q.answer("Tier inválido.", show_alert=True); return
+        texto, teclado = _listar_cartas_por_tier(tier, page)
+        await q.answer()
+        await q.edit_message_text(texto, reply_markup=teclado, parse_mode="HTML")
+        return
     if action == "page":
         page = int(p[2]); await q.answer()
         if eh_admin(q.from_user.id):

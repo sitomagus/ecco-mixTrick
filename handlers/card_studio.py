@@ -110,17 +110,16 @@ def montar_teclado_nomes(context: ContextTypes.DEFAULT_TYPE):
     cur.close()
     conn.close()
 
-    liberados = set()
-    if event_id is None and categoria_usa_tiers(cat_id):
-        conn = get_db()
-        cur = conn.cursor()
-        cur.execute("""
-            SELECT LOWER(TRIM(nome)) FROM liberacoes_giro
-            WHERE categoria_id = %s AND subcategoria_id IS NOT DISTINCT FROM %s
-              AND subsubcategoria_id IS NOT DISTINCT FROM %s
-        """, (cat_id, sub_id, subsub_id))
-        liberados = {row[0] for row in cur.fetchall()}
-        cur.close(); conn.close()
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("""
+        SELECT LOWER(TRIM(nome)), disponivel FROM liberacoes_giro
+        WHERE categoria_id = %s AND subcategoria_id IS NOT DISTINCT FROM %s
+          AND subsubcategoria_id IS NOT DISTINCT FROM %s
+          AND event_id IS NOT DISTINCT FROM %s
+    """, (cat_id, sub_id, subsub_id, event_id))
+    status_salvo = {row[0]: row[1] for row in cur.fetchall()}
+    cur.close(); conn.close()
 
     context.user_data["nomes_lista"] = [r[0] for r in rows]
 
@@ -128,17 +127,12 @@ def montar_teclado_nomes(context: ContextTypes.DEFAULT_TYPE):
     linha = []
     usa_tiers = categoria_usa_tiers(cat_id)
     for idx, (nome_art, qtd_tiers) in enumerate(rows):
-        if event_id is not None:
-            selo = "evento"
-        else:
-            if usa_tiers:
-                if qtd_tiers >= 6:
-                    selo = "✅ completo"
-                else:
-                    status = "🔓 liberado" if nome_art.strip().lower() in liberados else "🔒 bloqueado"
-                    selo = f"{qtd_tiers}/6 {status}"
-            else:
-                selo = "tier único"
+        disponivel = status_salvo.get(nome_art.strip().lower())
+        if disponivel is None:
+            disponivel = event_id is not None or not usa_tiers or qtd_tiers >= 6
+        estado = "🔓 disponível" if disponivel else "🔒 privado"
+        detalhe = "evento" if event_id is not None else (f"{qtd_tiers}/6" if usa_tiers else "tier único")
+        selo = f"{detalhe} · {estado}"
         linha.append(InlineKeyboardButton(f"{nome_art} ({selo})", callback_data=f"wiz_nome|{idx}"))
         if len(linha) == 2:
             botoes.append(linha)
@@ -178,35 +172,59 @@ def _tiers_livres(context: ContextTypes.DEFAULT_TYPE, nome: str | None = None):
     cur.close(); conn.close()
     return [tier for tier in range(1, 7) if tier not in usados]
 
-def _chave_conjunto_giro(cat_id: int, sub_id: int | None, subsub_id: int | None, nome: str) -> str:
+def _chave_conjunto_giro(cat_id: int, sub_id: int | None, subsub_id: int | None, event_id: int | None, nome: str) -> str:
     nome_normalizado = nome.strip().lower()
-    return f"{cat_id}:{sub_id if sub_id is not None else '-'}:{subsub_id if subsub_id is not None else '-'}:{nome_normalizado}"
+    return f"{cat_id}:{sub_id if sub_id is not None else '-'}:{subsub_id if subsub_id is not None else '-'}:{event_id if event_id is not None else '-'}:{nome_normalizado}"
 
-def _conjunto_liberado_para_giro(context: ContextTypes.DEFAULT_TYPE, nome: str | None = None) -> bool:
+def _estado_conjunto_giro(context: ContextTypes.DEFAULT_TYPE, nome: str | None = None) -> bool:
     nome = nome or context.user_data.get("nome_carta")
     conn = get_db(); cur = conn.cursor()
     cur.execute("""
-        SELECT 1 FROM liberacoes_giro
+        SELECT disponivel FROM liberacoes_giro
         WHERE categoria_id=%s AND subcategoria_id IS NOT DISTINCT FROM %s
           AND subsubcategoria_id IS NOT DISTINCT FROM %s
+          AND event_id IS NOT DISTINCT FROM %s
           AND LOWER(TRIM(nome))=LOWER(TRIM(%s))
         LIMIT 1
-    """, (context.user_data["cat_id"], context.user_data.get("sub_id"), context.user_data.get("subsub_id"), nome))
-    liberado = cur.fetchone() is not None
+    """, (context.user_data["cat_id"], context.user_data.get("sub_id"), context.user_data.get("subsub_id"), context.user_data.get("event_id"), nome))
+    row = cur.fetchone()
     cur.close(); conn.close()
-    return liberado
+    if row is not None:
+        return bool(row[0])
+    if context.user_data.get("event_id") or not categoria_usa_tiers(context.user_data["cat_id"]):
+        return True
+    return not _tiers_livres(context, nome)
 
-def _registrar_liberacao_giro(context: ContextTypes.DEFAULT_TYPE, nome: str, admin_id: int):
+def _registrar_estado_conjunto_giro(context: ContextTypes.DEFAULT_TYPE, nome: str, admin_id: int, disponivel: bool):
     cat_id = context.user_data["cat_id"]
     sub_id = context.user_data.get("sub_id")
     subsub_id = context.user_data.get("subsub_id")
+    event_id = context.user_data.get("event_id")
     conn = get_db(); cur = conn.cursor()
     cur.execute("""
-        INSERT INTO liberacoes_giro (chave, categoria_id, subcategoria_id, subsubcategoria_id, nome, liberado_por)
-        VALUES (%s, %s, %s, %s, %s, %s)
-        ON CONFLICT (chave) DO UPDATE SET liberado_por=EXCLUDED.liberado_por, atualizado_em=NOW()
-    """, (_chave_conjunto_giro(cat_id, sub_id, subsub_id, nome), cat_id, sub_id, subsub_id, nome, admin_id))
+        INSERT INTO liberacoes_giro
+            (chave, categoria_id, subcategoria_id, subsubcategoria_id, event_id, nome, liberado_por, disponivel)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+        ON CONFLICT (chave) DO UPDATE SET liberado_por=EXCLUDED.liberado_por,
+            disponivel=EXCLUDED.disponivel, atualizado_em=NOW()
+    """, (_chave_conjunto_giro(cat_id, sub_id, subsub_id, event_id, nome), cat_id, sub_id, subsub_id, event_id, nome, admin_id, disponivel))
     conn.commit(); cur.close(); conn.close()
+
+async def _mostrar_menu_privacidade(update: Update, context: ContextTypes.DEFAULT_TYPE, nome: str):
+    context.user_data["nome_carta"] = nome
+    disponivel = _estado_conjunto_giro(context, nome)
+    acao = "Privar dos giros" if disponivel else "Liberar nos giros"
+    status = "está disponível" if disponivel else "está privado"
+    texto = f"🎴 <b>{esc(nome)}</b> {status} para os giros.\n\nVocê pode alternar essa opção quando quiser."
+    teclado = InlineKeyboardMarkup([
+        [InlineKeyboardButton(("🔒 " if disponivel else "🔓 ") + acao, callback_data="wiz_mode|privacy")],
+        [InlineKeyboardButton("⬅️ Voltar à lista", callback_data="wiz_mode|back")],
+    ])
+    if update.callback_query:
+        await update.callback_query.edit_message_text(texto, reply_markup=teclado, parse_mode="HTML")
+    else:
+        await update.effective_message.reply_text(texto, reply_markup=teclado, parse_mode="HTML")
+    return ST_TIER_MODE
 
 async def _pedir_modo_ou_imagem(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Categorias tier único e cartas de evento pulam a escolha de tier."""
@@ -234,19 +252,24 @@ async def _pedir_modo_ou_imagem(update: Update, context: ContextTypes.DEFAULT_TY
         return ST_NOME
     context.user_data["tiers_livres"] = livres
     qtd_cadastrados = 6 - len(livres)
-    conjunto_liberado = _conjunto_liberado_para_giro(context, nome)
-    teclado = InlineKeyboardMarkup([
+    conjunto_disponivel = _estado_conjunto_giro(context, nome)
+    botoes_modo = [
         [InlineKeyboardButton("⚡ Cadastro automático", callback_data="wiz_mode|auto")],
         [InlineKeyboardButton("🎚️ Escolher tier", callback_data="wiz_mode|manual")],
-        *([[InlineKeyboardButton("🎰 Liberar para giro incompleto", callback_data="wiz_mode|release")]] if qtd_cadastrados > 0 and not conjunto_liberado else []),
-        [InlineKeyboardButton("❌ Cancelar", callback_data="wiz_cancel")],
+    ]
+    if qtd_cadastrados > 0:
+        texto_botao = "🔒 Privar dos giros" if conjunto_disponivel else "🔓 Liberar nos giros"
+        botoes_modo.append([InlineKeyboardButton(texto_botao, callback_data="wiz_mode|privacy")])
+    botoes_modo.append([InlineKeyboardButton("❌ Cancelar", callback_data="wiz_cancel")])
+    teclado = InlineKeyboardMarkup([
+        *botoes_modo,
     ])
     texto = (
         f"🎧 <b>{esc(nome)}</b> — escolha como cadastrar:\n\n"
         "⚡ <b>Automático:</b> envie as imagens em sequência; o bot usa cada próximo tier livre.\n"
         "🎚️ <b>Escolher tier:</b> selecione um tier agora para cadastrar só essa versão.\n\n"
-        f"🔒 O personagem ainda tem {qtd_cadastrados}/6 tiers; por padrão não entra nos giros.\n"
-        + ("Ele já está liberado para giro mesmo incompleto.\n" if conjunto_liberado else "Se não quiser completar, use o botão para liberar o conjunto incompleto.\n")
+        f"O conjunto tem {qtd_cadastrados}/6 tiers e {('está disponível' if conjunto_disponivel else 'está privado')} para os giros.\n"
+        "Conjuntos novos começam privados até completar os tiers; os que já existiam mantêm seu estado.\n"
         + "Envie <code>/cancel</code> a qualquer momento para parar."
     )
     if update.callback_query:
@@ -679,7 +702,7 @@ async def wiz_escolher_nome(update: Update, context: ContextTypes.DEFAULT_TYPE):
     conn = get_db()
     cur = conn.cursor()
     cur.execute("""
-        SELECT COUNT(*) FROM cartas
+        SELECT COUNT(DISTINCT tier) FROM cartas
         WHERE LOWER(nome) = LOWER(%s) AND event_id IS NOT DISTINCT FROM %s AND categoria_id = %s
           AND subcategoria_id IS NOT DISTINCT FROM %s
           AND subsubcategoria_id IS NOT DISTINCT FROM %s
@@ -690,12 +713,8 @@ async def wiz_escolher_nome(update: Update, context: ContextTypes.DEFAULT_TYPE):
     conn.close()
 
     if (context.user_data.get("event_id") and total_tiers >= 1) or (modo_tiers and total_tiers >= 6) or (not modo_tiers and total_tiers >= 1):
-        if context.user_data.get("event_id"):
-            msg = "já tem carta cadastrada nesse evento!"
-        else:
-            msg = "já está completo (6/6 tiers)!" if modo_tiers else "já tem sua carta única cadastrada nessa categoria!"
-        await query.answer(f"{nome_escolhido} {msg}", show_alert=True)
-        return ST_NOME
+        await query.answer()
+        return await _mostrar_menu_privacidade(update, context, nome_escolhido)
 
     await query.answer()
     context.user_data["nome_carta"] = nome_escolhido
@@ -712,7 +731,14 @@ async def wiz_receber_novo_nome(update: Update, context: ContextTypes.DEFAULT_TY
 
     conn = get_db()
     cur = conn.cursor()
-    cur.execute("SELECT nome, COUNT(*) OVER() FROM cartas WHERE LOWER(nome)=LOWER(%s) AND categoria_id=%s AND subcategoria_id IS NOT DISTINCT FROM %s AND subsubcategoria_id IS NOT DISTINCT FROM %s AND event_id IS NOT DISTINCT FROM %s LIMIT 1", (novo_nome,context.user_data["cat_id"],context.user_data.get("sub_id"),context.user_data.get("subsub_id"),context.user_data.get("event_id")))
+    cur.execute("""
+        SELECT MIN(nome), COUNT(DISTINCT tier) FROM cartas
+        WHERE LOWER(nome)=LOWER(%s) AND categoria_id=%s
+          AND subcategoria_id IS NOT DISTINCT FROM %s
+          AND subsubcategoria_id IS NOT DISTINCT FROM %s
+          AND event_id IS NOT DISTINCT FROM %s
+        GROUP BY LOWER(nome)
+    """, (novo_nome,context.user_data["cat_id"],context.user_data.get("sub_id"),context.user_data.get("subsub_id"),context.user_data.get("event_id")))
     ja_existe = cur.fetchone()
     cur.close()
     conn.close()
@@ -737,25 +763,26 @@ async def wiz_escolher_modo_tier(update: Update, context: ContextTypes.DEFAULT_T
         await query.answer("Esse menu pertence a outro editor.", show_alert=True)
         return ST_TIER_MODE
     mode = query.data.split("|", 1)[1]
+    nome = context.user_data.get("nome_carta")
+    if mode == "back":
+        await query.answer()
+        await query.edit_message_text(
+            "Escolha um nome para cadastrar ou gerenciar a disponibilidade nos giros:",
+            reply_markup=montar_teclado_nomes(context), parse_mode="HTML",
+        )
+        return ST_NOME
+    if mode in ("privacy", "release"):
+        atual = _estado_conjunto_giro(context, nome)
+        novo_estado = True if mode == "release" else not atual
+        _registrar_estado_conjunto_giro(context, nome, query.from_user.id, novo_estado)
+        await query.answer("Disponível nos giros." if novo_estado else "Privado nos giros.")
+        return await _mostrar_menu_privacidade(update, context, nome)
+
     livres = _tiers_livres(context)
     if not livres:
         await query.answer("Todos os tiers deste nome já foram cadastrados.", show_alert=True)
         return ST_NOME
-    if mode == "release" and len(livres) == 6:
-        await query.answer("Cadastre pelo menos uma carta antes de liberar o conjunto.", show_alert=True)
-        return ST_TIER_MODE
     await query.answer()
-    if mode == "release":
-        nome = context.user_data["nome_carta"]
-        _registrar_liberacao_giro(context, nome, query.from_user.id)
-        for key in ("cadastro_modo", "tier_escolhido", "tiers_livres"):
-            context.user_data.pop(key, None)
-        await query.edit_message_text(
-            f"🎰 <b>{esc(nome)}</b> foi liberado para os giros mesmo incompleto.\n"
-            "Seus tiers já cadastrados poderão ser sorteados.",
-            reply_markup=montar_teclado_nomes(context), parse_mode="HTML",
-        )
-        return ST_NOME
     if mode == "auto":
         context.user_data["cadastro_modo"] = "auto"
         context.user_data["tier_escolhido"] = livres[0]

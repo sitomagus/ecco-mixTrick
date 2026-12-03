@@ -648,9 +648,15 @@ def iniciar_banco():
             categoria_id INTEGER NOT NULL REFERENCES categorias(id) ON DELETE CASCADE,
             subcategoria_id INTEGER,
             subsubcategoria_id INTEGER,
+            event_id INTEGER,
             nome TEXT NOT NULL,
             liberado_por BIGINT,
+            disponivel BOOLEAN NOT NULL DEFAULT TRUE,
             atualizado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+        CREATE TABLE IF NOT EXISTS bot_migrations (
+            versao TEXT PRIMARY KEY,
+            aplicado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
         );
         CREATE TABLE IF NOT EXISTS tags (
             id SERIAL PRIMARY KEY,
@@ -724,6 +730,14 @@ def iniciar_banco():
     cur.execute("ALTER TABLE cartas ADD COLUMN IF NOT EXISTS original_file_id TEXT;")
     cur.execute("ALTER TABLE cartas ADD COLUMN IF NOT EXISTS event_id INTEGER;")
     cur.execute("UPDATE cartas SET original_file_id = file_id WHERE original_file_id IS NULL;")
+    cur.execute("ALTER TABLE liberacoes_giro ADD COLUMN IF NOT EXISTS event_id INTEGER;")
+    cur.execute("ALTER TABLE liberacoes_giro ADD COLUMN IF NOT EXISTS disponivel BOOLEAN NOT NULL DEFAULT TRUE;")
+    cur.execute("""
+        UPDATE liberacoes_giro
+        SET chave = categoria_id::text || ':' || COALESCE(subcategoria_id::text, '-') || ':' ||
+                    COALESCE(subsubcategoria_id::text, '-') || ':' || COALESCE(event_id::text, '-') || ':' ||
+                    LOWER(TRIM(nome))
+    """)
 
     cur.execute("""
         SELECT 1 FROM information_schema.columns
@@ -766,6 +780,24 @@ def iniciar_banco():
     cur.execute("CREATE INDEX IF NOT EXISTS idx_inventario_user_carta ON inventario (user_id, carta_id);")
     cur.execute("CREATE INDEX IF NOT EXISTS idx_cartas_cat_sub_subsub ON cartas (categoria_id, subcategoria_id, subsubcategoria_id);")
     cur.execute("CREATE INDEX IF NOT EXISTS idx_cartas_lower_nome ON cartas (LOWER(nome));")
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_liberacoes_giro_local_nome ON liberacoes_giro (categoria_id, subcategoria_id, subsubcategoria_id, event_id, LOWER(TRIM(nome)));")
+
+    cur.execute("SELECT 1 FROM bot_migrations WHERE versao = 'giros_visibilidade_v2'")
+    if not cur.fetchone():
+        # Os conjuntos já cadastrados continuam disponíveis, mesmo que incompletos.
+        cur.execute("""
+            INSERT INTO liberacoes_giro
+                (chave, categoria_id, subcategoria_id, subsubcategoria_id, event_id, nome, disponivel)
+            SELECT c.categoria_id::text || ':' || COALESCE(c.subcategoria_id::text, '-') || ':' ||
+                   COALESCE(c.subsubcategoria_id::text, '-') || ':' || COALESCE(c.event_id::text, '-') || ':' ||
+                   LOWER(TRIM(c.nome)),
+                   c.categoria_id, c.subcategoria_id, c.subsubcategoria_id, c.event_id,
+                   MIN(TRIM(c.nome)), TRUE
+            FROM cartas c
+            GROUP BY c.categoria_id, c.subcategoria_id, c.subsubcategoria_id, c.event_id, LOWER(TRIM(c.nome))
+            ON CONFLICT (chave) DO UPDATE SET disponivel = TRUE, atualizado_em = NOW()
+        """)
+        cur.execute("INSERT INTO bot_migrations (versao) VALUES ('giros_visibilidade_v2') ON CONFLICT DO NOTHING")
 
     cur.execute("SELECT COUNT(*) FROM categorias")
     if cur.fetchone()[0] == 0:
@@ -1166,7 +1198,7 @@ async def main():
             ],
             ST_NEW_NOME: [MessageHandler(filters.TEXT & ~filters.COMMAND, wiz_receber_novo_nome)],
             ST_MIDIA: [MessageHandler(filters.PHOTO | filters.Document.IMAGE | filters.ANIMATION, wiz_receber_midia)],
-            ST_TIER_MODE: [CallbackQueryHandler(wiz_escolher_modo_tier, pattern=r"^wiz_mode\|(auto|manual|release)$")],
+            ST_TIER_MODE: [CallbackQueryHandler(wiz_escolher_modo_tier, pattern=r"^wiz_mode\|(auto|manual|release|privacy|back)$")],
             ST_TIER: [CallbackQueryHandler(wiz_escolher_tier, pattern=r"^wiz_tier")],
         },
         fallbacks=[
@@ -1315,6 +1347,7 @@ async def main():
 
     # Comandos de Admin (Studio)
     app.add_handler(CommandHandler("studio", cmd_studio_help))
+    app.add_handler(CommandHandler("filtrartier", studio_filter_tier_cmd))
     app.add_handler(CallbackQueryHandler(studio_menu_callback, pattern=r"^studio_menu$"))
     app.add_handler(CallbackQueryHandler(studio_ui_callback, pattern=r"^studio_ui\|"))
     app.add_handler(CommandHandler("moldura", cmd_set_moldura))

@@ -559,25 +559,35 @@ async def _processar_giros_core(
             JOIN categorias cat ON c.categoria_id = cat.id
             LEFT JOIN subcategorias sub ON c.subcategoria_id = sub.id
             LEFT JOIN subsubcategorias subsub ON c.subsubcategoria_id = subsub.id
-            WHERE (c.event_id IS NOT NULL
-               OR NOT cat.usa_tiers
-               OR (
-                    c.event_id IS NULL AND (
-                        (SELECT COUNT(DISTINCT cc.tier) FROM cartas cc
-                         WHERE cc.event_id IS NULL
-                           AND cc.categoria_id = c.categoria_id
-                           AND cc.subcategoria_id IS NOT DISTINCT FROM c.subcategoria_id
-                           AND cc.subsubcategoria_id IS NOT DISTINCT FROM c.subsubcategoria_id
-                           AND LOWER(TRIM(cc.nome)) = LOWER(TRIM(c.nome))) >= 6
-                        OR EXISTS (
-                            SELECT 1 FROM liberacoes_giro lg
-                            WHERE lg.categoria_id = c.categoria_id
-                              AND lg.subcategoria_id IS NOT DISTINCT FROM c.subcategoria_id
-                              AND lg.subsubcategoria_id IS NOT DISTINCT FROM c.subsubcategoria_id
-                              AND LOWER(TRIM(lg.nome)) = LOWER(TRIM(c.nome))
-                        )
-                    )
-               ))
+            WHERE (EXISTS (
+                SELECT 1 FROM liberacoes_giro lg
+                WHERE lg.categoria_id = c.categoria_id
+                  AND lg.subcategoria_id IS NOT DISTINCT FROM c.subcategoria_id
+                  AND lg.subsubcategoria_id IS NOT DISTINCT FROM c.subsubcategoria_id
+                  AND lg.event_id IS NOT DISTINCT FROM c.event_id
+                  AND LOWER(TRIM(lg.nome)) = LOWER(TRIM(c.nome))
+                  AND lg.disponivel
+            )
+            OR (
+                NOT EXISTS (
+                    SELECT 1 FROM liberacoes_giro lg
+                    WHERE lg.categoria_id = c.categoria_id
+                      AND lg.subcategoria_id IS NOT DISTINCT FROM c.subcategoria_id
+                      AND lg.subsubcategoria_id IS NOT DISTINCT FROM c.subsubcategoria_id
+                      AND lg.event_id IS NOT DISTINCT FROM c.event_id
+                      AND LOWER(TRIM(lg.nome)) = LOWER(TRIM(c.nome))
+                )
+                AND (
+                    c.event_id IS NOT NULL
+                    OR NOT cat.usa_tiers
+                    OR (SELECT COUNT(DISTINCT cc.tier) FROM cartas cc
+                        WHERE cc.event_id IS NULL
+                          AND cc.categoria_id = c.categoria_id
+                          AND cc.subcategoria_id IS NOT DISTINCT FROM c.subcategoria_id
+                          AND cc.subsubcategoria_id IS NOT DISTINCT FROM c.subsubcategoria_id
+                          AND LOWER(TRIM(cc.nome)) = LOWER(TRIM(c.nome))) >= 6
+                )
+            ))
         """
         if cat_id is None:
             cur.execute(sql_base)
@@ -604,9 +614,9 @@ async def _processar_giros_core(
         cartas = cur.fetchall()
         if not cartas:
             if query:
-                await query.answer("Ainda não há cartas liberadas para giro aqui. Complete os tiers ou libere o conjunto no Studio.", show_alert=True)
+                await query.answer("Nenhuma carta está disponível para giro aqui. Confira os tiers e a privacidade no Studio.", show_alert=True)
             else:
-                await reply_anchor.reply_text("Ainda não há cartas liberadas para giro nessa categoria. Complete os tiers ou libere o conjunto no Studio.")
+                await reply_anchor.reply_text("Nenhuma carta está disponível para giro nessa categoria. Confira os tiers e a privacidade no Studio.")
             cur.close()
             conn.close()
             return
