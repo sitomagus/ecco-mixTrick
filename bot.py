@@ -128,7 +128,7 @@ TEXTOS_PADRAO = {
     "info_giros": (
         "🎲 <b>Como mixar</b>\n\n"
         "Use /mixar para escolher uma categoria. Depois, selecione uma das opções exibidas para receber uma carta aleatória.\n\n"
-        "Você recebe 10 mixes por dia. Eles são repostos à meia-noite, no horário de São Paulo, e acumulam.\n\n"
+        "<blockquote>Você recebe 10 mixes por dia. Eles são repostos à meia-noite, no horário de São Paulo, e acumulam.</blockquote>\n\n"
         "Para fazer vários mixes, use /mixar multiplo. Escolha 1, 5 ou 10 nos botões, ou digite outra quantidade.\n\n"
         "Atalho: /mixar musica abre direto as opções da categoria Música."
     ),
