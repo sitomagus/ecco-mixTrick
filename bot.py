@@ -138,8 +138,8 @@ TEXTOS_PADRAO = {
     ),
     "info_vitrine_intro": (
         "🪟 <b>Vitrine · marcos da sua coleção</b>\n"
-        "A Vitrine acompanha quantas cópias você tem de cada versão de uma carta.\n"
-        "Ao alcançar um marco pela primeira vez, você recebe mixes bônus. Use /vitrine para ver seu progresso."
+        "A cada marco alcançado pela primeira vez, ganhe mixes bônus!\n"
+        "Confira seu progresso em /vitrine."
     ),
     "info_vitrine": (
         "💡 <b>Exemplo com aespa:</b> 50 cópias da Karina Tier 1 rendem 5 mixes. "
