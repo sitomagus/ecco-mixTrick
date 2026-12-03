@@ -108,11 +108,11 @@ TEXTOS_PADRAO = {
         "• /pular — Pular a dedicatória opcional durante um presente de evento"
     ),
     "colecao_texto": (
-        "🎴 <b>{titulo}</b>\n\n"
-        "🐻 Encontrei as seguintes cartas no seu armazém:\n\n"
+        "🫧 <b>{titulo}</b>\n"
+        "🎼 Cartas reunidas no Ecco-Mix Trick:\n\n"
         "{itens}\n\n"
-        "📦 Seu armazém possui <b>{copias}</b> cópias de <b>{qtd_cartas}</b> cartas.\n"
-        "📄 Página {pagina}/{paginas}"
+        "♻️ <b>{copias}</b> cópias · <b>{qtd_cartas}</b> cartas diferentes\n"
+        "🎲 Álbum {pagina}/{paginas}"
     ),
     "menu_girar": (
         "🫧 <b>{apelido}</b> • 🍃 Giros restantes: <b>{giros}</b>\n"
