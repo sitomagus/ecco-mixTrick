@@ -1162,8 +1162,8 @@ async def main():
         .build()
     )
 
-    app.add_handler(MessageHandler(filters.ALL, handler_usuario_banido), group=-1)
-    app.add_handler(CallbackQueryHandler(handler_usuario_banido, pattern=r"."), group=-1)
+    app.add_handler(MessageHandler(filters.ALL, handler_acesso_canal), group=-1)
+    app.add_handler(CallbackQueryHandler(handler_acesso_canal, pattern=r"."), group=-1)
 
     from eventos import GerenciadorEventos
     eventos_manager = GerenciadorEventos({
@@ -1476,11 +1476,12 @@ from handlers import card_studio as _card_studio_handlers
 from handlers import categories as _category_handlers
 from handlers import text_editor as _text_editor_handlers
 from handlers import admin_studio as _admin_studio_handlers
+from handlers import subscription as _subscription_handlers
 
 _HANDLER_MODULES = (
     _player_handlers, _spin_handlers, _catalog_handlers, _economy_handlers,
     _trading_handlers, _card_studio_handlers, _category_handlers,
-    _text_editor_handlers, _admin_studio_handlers,
+    _text_editor_handlers, _admin_studio_handlers, _subscription_handlers,
 )
 for _handler_module in _HANDLER_MODULES:
     _handler_module.bind_namespace(globals())
