@@ -224,19 +224,15 @@ async def _enviar_info_pagina(bot, chat_id: int, page: int, reply_to_message_id:
     content, markup = _info_pagina(page)
     if page == INFO_PAGINA_VITRINE:
         intro = obter_texto_publico("info_vitrine_intro")
-        if reply_to_message_id:
-            await bot.send_message(chat_id=chat_id, text=intro, parse_mode="HTML", reply_to_message_id=reply_to_message_id)
-        else:
-            await bot.send_message(chat_id=chat_id, text=intro, parse_mode="HTML")
+        # Uma mídia do Telegram aceita uma única legenda; una a introdução e
+        # as regras nela para que a página inteira seja uma única mensagem.
+        legenda = f"{intro}\n\n{content}"
         caminho_imagem = os.path.join(os.path.dirname(os.path.dirname(__file__)), "assets", "vitrine.png")
         with open(caminho_imagem, "rb") as imagem:
-            await bot.send_photo(
-                chat_id=chat_id,
-                photo=imagem,
-                caption=content,
-                parse_mode="HTML",
-                reply_markup=markup,
-            )
+            opcoes = {"chat_id": chat_id, "photo": imagem, "caption": legenda, "parse_mode": "HTML", "reply_markup": markup}
+            if reply_to_message_id:
+                opcoes["reply_to_message_id"] = reply_to_message_id
+            await bot.send_photo(**opcoes)
         return
 
     if reply_to_message_id:
