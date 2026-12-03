@@ -505,12 +505,17 @@ async def cmd_perfil(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 async def callback_perfil(update: Update, context: ContextTypes.DEFAULT_TYPE):
     q = update.callback_query; partes = q.data.split("|")
-    dono = context.user_data.get("perfil_visualizado")
     if partes[1] == "wishlist":
         alvo_id = int(partes[2])
-        if dono != alvo_id:
-            await q.answer("Abra o perfil novamente para ver essa wishlist.", show_alert=True); return
-        texto_wl, markup_wl = _montar_wishlist(alvo_id)
+        # Botões de mensagens do Telegram podem ser tocados por qualquer pessoa.
+        # O perfil_visualizado fica no user_data de quem executou /perfil, não de
+        # necessariamente quem tocou no botão; use o ID do botão e o usuário atual.
+        dono_id = q.from_user.id if alvo_id == q.from_user.id else None
+        if dono_id:
+            context.user_data["wishlist_owner_id"] = dono_id
+        else:
+            context.user_data.pop("wishlist_owner_id", None)
+        texto_wl, markup_wl = _montar_wishlist(alvo_id, dono_id=dono_id)
         botoes = markup_wl.inline_keyboard if markup_wl else []
         botoes.append([InlineKeyboardButton("🔙 Voltar ao perfil", callback_data=f"perfil|voltar|{alvo_id}")])
         await q.answer()
@@ -518,11 +523,10 @@ async def callback_perfil(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     if partes[1] == "voltar":
         alvo_id = int(partes[2])
-        if dono != alvo_id:
-            await q.answer("Abra o perfil novamente para voltar.", show_alert=True); return
         await q.answer()
         await _mostrar_perfil(q.message, context, alvo_id, alvo_id == q.from_user.id)
         return
+    dono = context.user_data.get("perfil_visualizado")
     if dono != q.from_user.id:
         await q.answer("Abra seu próprio /perfil para editar.", show_alert=True); return
     acao = partes[1]
