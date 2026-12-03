@@ -51,7 +51,6 @@ def _resolver_caminho_criar(texto: str):
         FROM categorias cat
         LEFT JOIN subcategorias sub ON sub.categoria_id=cat.id
         LEFT JOIN subsubcategorias ss ON ss.subcategoria_id=sub.id
-        WHERE cat.event_id IS NULL
         ORDER BY cat.nome,sub.nome,ss.nome
     """)
     linhas = cur.fetchall(); cur.close(); conn.close()
@@ -130,28 +129,43 @@ async def _cmd_criar_carta(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     imagem = msg.reply_to_message
     if not imagem or not (imagem.photo or imagem.animation or (imagem.document and (imagem.document.mime_type or "").startswith("image/"))):
-        await msg.reply_text("Responda à foto ou GIF da carta com <code>/criar nome categoria subcategoria tier #tag</code>.", parse_mode="HTML")
+        await msg.reply_text("Responda à foto/GIF com <code>/criar nome, tier #tag</code> para nome já cadastrado, ou <code>/criar nome, categoria, subcategoria, tier #tag</code> para nome novo.", parse_mode="HTML")
         return
 
-    texto = " ".join(context.args or []).strip()
+    texto_original = " ".join(context.args or []).strip()
     tags = []
-    for raw_tag in re.findall(r"(?<!\w)#([\w-]+)", texto, flags=re.UNICODE):
+    for raw_tag in re.findall(r"(?<!\w)#([\w-]+)", texto_original, flags=re.UNICODE):
         valor = raw_tag[:24]
         if valor.casefold() not in {tag.casefold() for tag in tags}:
             tags.append(valor)
-    texto = re.sub(r"(?<!\w)#[\w-]+", " ", texto, flags=re.UNICODE)
-    texto = " ".join(texto.replace("/", " ").replace(">", " ").split())
+    texto_sem_tags = re.sub(r"(?<!\w)#[\w-]+", " ", texto_original, flags=re.UNICODE).strip()
     if len(tags) > 3:
         await msg.reply_text("Cada nome pode ter no máximo 3 tags. Use até três etiquetas com #.")
         return
 
     tier = None
-    match_tier = re.search(r"(?:^|\s)(SS\+?|[1-6])\s*$", texto, flags=re.IGNORECASE)
-    if match_tier:
-        token = match_tier.group(1).upper()
+    partes_comma = [parte.strip() for parte in texto_sem_tags.split(",") if parte.strip()]
+    somente_nome_existente = False
+    if len(partes_comma) >= 2 and re.fullmatch(r"SS\+?|[1-6]", partes_comma[-1], flags=re.IGNORECASE):
+        token = partes_comma[-1].upper()
         tier = 6 if token in ("SS", "SS+") else int(token)
-        texto = texto[:match_tier.start()].strip()
-    local, erro = _resolver_caminho_criar(texto)
+        if len(partes_comma) == 2:
+            texto = partes_comma[0]
+            somente_nome_existente = True
+        else:
+            texto = " ".join([partes_comma[0], *partes_comma[1:-1]])
+    else:
+        texto = " ".join(texto_sem_tags.replace("/", " ").replace(">", " ").split())
+        match_tier = re.search(r"(?:^|\s)(SS\+?|[1-6])\s*$", texto, flags=re.IGNORECASE)
+        if match_tier:
+            token = match_tier.group(1).upper()
+            tier = 6 if token in ("SS", "SS+") else int(token)
+            texto = texto[:match_tier.start()].strip()
+
+    if somente_nome_existente:
+        local, erro = _localizar_nome_existente_criar(texto)
+    else:
+        local, erro = _resolver_caminho_criar(texto)
     if erro == "ambiguous":
         await msg.reply_text("Esse nome de subcategoria existe em mais de um lugar. Informe também a categoria para eu identificar o caminho.")
         return
@@ -162,8 +176,8 @@ async def _cmd_criar_carta(update: Update, context: ContextTypes.DEFAULT_TYPE):
             return
     if not local:
         await msg.reply_text(
-            "Não encontrei esse nome no catálogo para deduzir a categoria. Para um nome novo, informe também a categoria e a subcategoria. Exemplo:\n"
-            "<code>/criar Angel EDM Música Duos 1 #Duos #Ug #FrostChildren</code>\n"
+            "Não encontrei esse nome no catálogo para deduzir a categoria. Para um nome novo, informe o caminho depois do nome, separado por vírgulas. Exemplo:\n"
+            "<code>/criar Angel EDM, Música, Duos, 1 #Ug #FrostChildren</code>\n"
             "Também pode informar só a subcategoria/sub-subcategoria quando ela identificar um único caminho.",
             parse_mode="HTML",
         )

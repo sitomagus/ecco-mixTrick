@@ -19,9 +19,9 @@ O menu respeita as permissões da equipe. Admins têm acesso conforme suas permi
 
 Para categorias com tiers, escolha <b>Cadastro automático</b> e envie as imagens em sequência; cada imagem recebe o próximo tier livre. Ou escolha <b>Escolher tier</b> para cadastrar uma versão específica. Envie <code>/cancel</code> para parar o cadastro automático.
 
-Atalho para cadastrar direto: responda à foto/GIF com <code>/criar nome categoria subcategoria [sub-subcategoria] tier #tag</code>. Exemplo: <code>/criar Evanora Unlimited Música K-pop 6 #visualnovel</code>. O tier SS+ é <b>6</b>. Pode omitir sub-subcategoria; também pode informar só a subcategoria ou sub-subcategoria se o nome identificar um único caminho.
+Atalho para cadastrar direto: responda à foto/GIF. Para um nome já cadastrado, use <code>/criar nome, tier #tag</code>; por exemplo, <code>/criar Evanora Unlimited, 6 #visualnovel</code>. O bot recupera a localização e a grafia cadastrada. Para um nome novo, informe <code>/criar nome, categoria, subcategoria, tier #tag</code>; exemplo: <code>/criar Angel EDM, Música, Duos, 1 #Ug</code>. O tier SS+ é <b>6</b>. Pode acrescentar a sub-subcategoria entre a subcategoria e o tier. Tags são opcionais.
 
-Se o nome já existir no catálogo e estiver em um único caminho, você pode omitir categoria/subcategoria: o bot reaproveita a localização e a grafia cadastrada. Para nomes novos, informe o caminho completo; a grafia digitada será salva como enviada. O atalho confere se o tier já existe. Tags começam com <code>#</code>, são limitadas a três por nome e valem para todos os tiers daquele nome.""",
+Para nomes já existentes, letras maiúsculas/minúsculas não importam: o bot mantém a grafia oficial. Nomes novos ficam com a grafia que você digitou. O atalho verifica se o tier já existe. Tags começam com <code>#</code>, são limitadas a três por nome, são opcionais e valem para todos os tiers daquele nome.""",
     """🛠️ <b>3/5 · Editar e organizar o catálogo</b>
 
 <code>/editcarta</code> abre a busca por ID ou nome; escolha a carta nos botões para editar imagem, tier, tags ou excluir.
