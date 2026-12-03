@@ -525,7 +525,16 @@ async def _mostrar_colecao(target, user_id: int, username: str | None = None, pa
             "🛜 O conjunto é unitário/de evento ou ainda está incompleto.</blockquote>"
         )
         if "📌 <b>Indicadores da coleção</b>" not in text:
-            text += "\n\n" + legenda
+            rodape_pagina = f"🎲 Álbum {page + 1}/{pages}"
+            pos_rodape = text.rfind(rodape_pagina)
+            if pos_rodape >= 0:
+                text = (
+                    text[:pos_rodape].rstrip()
+                    + "\n\n" + legenda + "\n\n"
+                    + text[pos_rodape:]
+                )
+            else:
+                text += "\n\n" + legenda
         if not media_id or len(text) <= 950 or page_size <= 1:
             break
         page_size -= 1
