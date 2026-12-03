@@ -136,6 +136,18 @@ TEXTOS_PADRAO = {
         "Na /colecao: ✴️ indica que você possui uma carta SS+ daquele conjunto; ❇️ indica que obteve todas as cartas cadastradas; 🛜 indica coleção unitária/de evento ou ainda incompleta. A legenda também aparece no álbum.\n\n"
         "Sua wishlist ajuda a acompanhar as cartas que está procurando."
     ),
+    "info_tiers": (
+        "🎴 <b>Tiers · raridade das cartas</b>\n\n"
+        "Os tiers mostram o quão rara é cada carta:\n\n"
+        "<blockquote>🩵 Tier 1\n"
+        "🩷 Tier 2\n"
+        "💚 Tier 3\n"
+        "🧡 Tier 4\n"
+        "❤️ Tier 5\n"
+        "🟪 SS+ · tier especial e extremamente raro</blockquote>\n\n"
+        "Um mesmo artista, personagem ou item pode ter cartas em mais de um tier. Cada versão é uma carta separada, com ID e cópias próprios.\n\n"
+        "🎄 Cartas de evento têm identificação própria e não usam esses tiers."
+    ),
     "info_vitrine_intro": (
         "🪟 <b>Vitrine</b>\n"
         "A cada marco alcançado pela primeira vez, ganhe mixes bônus!\n"
@@ -303,6 +315,7 @@ TEXTOS_META = {
     "info_inicio": {"titulo": "📘 /info · Boas-vindas", "vars": "(sem variáveis obrigatórias)"},
     "info_giros": {"titulo": "🎲 /info · Mixes", "vars": "(sem variáveis obrigatórias)"},
     "info_cartas": {"titulo": "🎴 /info · Cartas", "vars": "(sem variáveis obrigatórias)"},
+    "info_tiers": {"titulo": "🎴 /info · Tiers e raridade", "vars": "(sem variáveis obrigatórias)"},
     "info_vitrine_intro": {"titulo": "🪟 /info · Vitrine · Introdução", "vars": "(sem variáveis obrigatórias)"},
     "info_vitrine": {"titulo": "🪟 /info · Vitrine · Exemplo e regras", "vars": "(sem variáveis obrigatórias)"},
     "info_comunidade": {"titulo": "🫧 /info · Comunidade", "vars": "(sem variáveis obrigatórias)"},

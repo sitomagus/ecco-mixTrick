@@ -217,6 +217,8 @@ def _info_pagina(page: int) -> tuple[str, InlineKeyboardMarkup | None]:
             content,
             flags=re.IGNORECASE | re.DOTALL,
         ).strip()
+        if "tiers · raridade das cartas" not in content.lower():
+            content += "\n\n" + obter_texto_publico("info_tiers")
     content += f"\n\n🧭 Guia {page + 1}/{len(INFO_CHAVES)}"
     return content, _info_markup(page)
 
