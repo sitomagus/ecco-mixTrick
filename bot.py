@@ -161,6 +161,11 @@ TEXTOS_PADRAO = {
         "♻️ <b>{copias}</b> cópias · <b>{qtd_cartas}</b> nomes reunidos\n"
         "🎲 Álbum {pagina}/{paginas}"
     ),
+    "carta_texto": (
+        "{tier_label} · <b>{carta_id}. {nome}</b>\n"
+        "💿 <b>{cat_codigo}. {local}</b>\n"
+        "♻️ Você possui: <b>{quantidade}</b>{tags}"
+    ),
     "menu_girar": (
         "🫧 <b>{apelido}</b> • 🍃 Mixes restantes: <b>{giros}</b>\n"
         "Escolha a categoria:"
@@ -272,6 +277,10 @@ TEXTOS_META = {
         "titulo": "📚 Texto do /colecao e álbum de tag",
         "vars": "{titulo}, {itens}, {copias}, {qtd_cartas}, {pagina}, {paginas}",
         "media": True,
+    },
+    "carta_texto": {
+        "titulo": "🎴 Detalhes da carta · /carta e catálogo",
+        "vars": "{tier_label}, {carta_id}, {nome}, {cat_codigo}, {local}, {quantidade}, {tags}",
     },
     "menu_girar": {
         "titulo": "🎰 Cabeçalho do /mixar",
@@ -1409,13 +1418,13 @@ async def main():
                 MessageHandler(filters.TEXT & ~filters.COMMAND,txmgr_selecionar_texto),
             ],
             TX_VIEW: [CallbackQueryHandler(txmgr_callback, pattern=r"^txmgr\|(item\||edit$|reset$|home$|basicpage\||text_media\||del_text_media\|)")],
-            TX_EDIT_VAL: [MessageHandler(filters.TEXT & ~filters.COMMAND, txmgr_receber_texto)],
+            TX_EDIT_VAL: [CallbackQueryHandler(txmgr_callback, pattern=r"^txmgr\|home$"), MessageHandler(filters.TEXT & ~filters.COMMAND, txmgr_receber_texto)],
             TX_START_MEDIA: [
                 MessageHandler(filters.ANIMATION | filters.PHOTO, txmgr_receber_start_media),
                 CallbackQueryHandler(txmgr_callback, pattern=r"^txmgr\|(del_start_media$|del_text_media\||home$)"),
             ],
             TX_TIERS_MENU: [CallbackQueryHandler(txmgr_callback, pattern=r"^txmgr\|(tier\||home$)")],
-            TX_TIER_EDIT: [MessageHandler(filters.TEXT & ~filters.COMMAND, txmgr_receber_tier_emoji)],
+            TX_TIER_EDIT: [CallbackQueryHandler(txmgr_callback, pattern=r"^txmgr\|home$"), MessageHandler(filters.TEXT & ~filters.COMMAND, txmgr_receber_tier_emoji)],
         },
         fallbacks=[
             CommandHandler("cancelar", txmgr_cancel),

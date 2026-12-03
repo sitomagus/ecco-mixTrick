@@ -18,6 +18,7 @@ def _area_texto_publico(chave: str) -> str:
     if chave.startswith("info_"): return "/info"
     if chave.startswith("cadastro_apelido_"): return "/start · /apelido"
     if chave == "colecao_texto": return "/colecao · álbum de tag"
+    if chave == "carta_texto": return "/carta · catálogo"
     if chave.startswith("giro") or chave in ("menu_girar","sem_giros"): return "/mixar"
     if chave.startswith("troca_"): return "/trocar"
     if chave.startswith("doacao_"): return "/doar"
@@ -270,6 +271,8 @@ async def txmgr_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if acao == "home":
         context.user_data.pop("tx_busca_resultados", None)
         context.user_data.pop("tx_busca_page", None)
+        for chave in ("tx_media_chave", "tx_chave", "tx_tier"):
+            context.user_data.pop(chave, None)
         await query.answer()
         texto, markup = _montar_home_textos(context.user_data.get("tx_page", 0))
         await query.edit_message_text(texto, reply_markup=markup, parse_mode="HTML")
@@ -310,7 +313,11 @@ async def txmgr_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await query.answer("Esse texto não aceita mídia.",show_alert=True); return TX_VIEW
         context.user_data["tx_media_chave"]=chave
         await query.answer()
-        await query.message.reply_text(f"Envie agora um GIF ou foto para acompanhar <b>{TEXTOS_META[chave]['titulo']}</b>.",parse_mode="HTML")
+        await query.message.reply_text(
+            f"Envie agora um GIF ou foto para acompanhar <b>{TEXTOS_META[chave]['titulo']}</b>.",
+            parse_mode="HTML",
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Voltar ao editor", callback_data="txmgr|home")]]),
+        )
         return TX_START_MEDIA
 
     if acao == "del_text_media":
@@ -330,7 +337,8 @@ async def txmgr_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             f"✏️ <b>Editando: {meta['titulo']}</b>\n\n"
             f"Envie agora a <b>nova mensagem</b> (pode usar HTML como <code>&lt;b&gt;</code>, <code>&lt;i&gt;</code> e <b>Emojis Premium do Telegram</b> diretamente):\n\n"
             f"<b>Variáveis:</b> <code>{esc(meta['vars'])}</code>",
-            parse_mode="HTML"
+            parse_mode="HTML",
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Voltar ao editor", callback_data="txmgr|home")]]),
         )
         return TX_EDIT_VAL
 
@@ -368,7 +376,8 @@ async def txmgr_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await query.answer()
         await query.edit_message_text(
             f"🎨 Envie o <b>novo emoji</b> (normal ou <b>Premium do Telegram</b>) para <b>{TIERS_CONFIG[t]['nome']}</b>:",
-            parse_mode="HTML"
+            parse_mode="HTML",
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Voltar ao editor", callback_data="txmgr|home")]]),
         )
         return TX_TIER_EDIT
 

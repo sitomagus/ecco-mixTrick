@@ -749,9 +749,8 @@ async def cmd_carta(update: Update, context: ContextTypes.DEFAULT_TYPE):
 # ==========================================
 # SISTEMA DE TROCAS (JOGADORES)
 # ==========================================
-def _teclado_curtida(carta_id: int, user_id: int, total: int, curtiu: bool):
-    acao = "Descurtir" if curtiu else "Curtir"
-    return InlineKeyboardMarkup([[InlineKeyboardButton(f"🪼 {total} · {acao}",callback_data=f"carta|curtir|{carta_id}|{user_id}")]])
+def _teclado_curtida(carta_id: int, user_id: int, total: int):
+    return InlineKeyboardMarkup([[InlineKeyboardButton(f"🪼 {total}",callback_data=f"carta|curtir|{carta_id}|{user_id}")]])
 
 async def _enviar_carta_por_id(target, user_id: int, carta_id: int, bot):
     conn=get_db(); cur=conn.cursor()
@@ -769,16 +768,23 @@ async def _enviar_carta_por_id(target, user_id: int, carta_id: int, bot):
         await message.reply_text("Carta não encontrada."); return
     cid,nome,cid_cat,cat_nome,sid,sub_nome,ssid,subsub_nome,tier,file_id,media_type,event_name,owned=row
     codigo,local=formatar_local_carta(cid_cat,cat_nome,sid,sub_nome,ssid,subsub_nome)
-    label = f"🎄 Evento: {esc(event_name)}" if event_name else f"{obter_emoji_tier(tier)} Tier {tier}"
-    caption=(f"{label} · <b>{cid}. {esc(nome)}</b>\n"
-             f"💿 <b>{codigo}. {esc(local)}</b>\n♻️ Você possui: <b>{int(owned or 0)}</b>")
+    label = f"🎄 Evento: {esc(event_name)}" if event_name else f"{obter_emoji_tier(tier)} {TIERS_CONFIG[tier]['curto']}"
     tags_text=_texto_tags([cid])
-    if tags_text: caption += "\n"+tags_text
+    caption=renderizar_template(
+        obter_texto_publico("carta_texto"),
+        tier_label=label,
+        carta_id=cid,
+        nome=esc(nome),
+        cat_codigo=codigo,
+        local=local,
+        quantidade=int(owned or 0),
+        tags=("\n"+tags_text) if tags_text else "",
+    )
     message=target.message if hasattr(target,"message") else target
     conn=get_db(); cur=conn.cursor()
     cur.execute("SELECT COUNT(*),COALESCE(BOOL_OR(user_id=%s),FALSE) FROM carta_curtidas WHERE carta_id=%s",(user_id,cid))
     total_curtidas,curtiu=cur.fetchone(); cur.close(); conn.close()
-    markup=_teclado_curtida(cid,user_id,total_curtidas,curtiu)
+    markup=_teclado_curtida(cid,user_id,total_curtidas)
     await enviar_midia_carta(message,file_id,media_type,caption,bot=bot,reply_markup=markup)
 
 async def cmd_carta(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -823,11 +829,11 @@ async def callback_carta_busca(update: Update, context: ContextTypes.DEFAULT_TYP
         cur.execute("SELECT COUNT(*),COALESCE(BOOL_OR(user_id=%s),FALSE) FROM carta_curtidas WHERE carta_id=%s",(user_id,carta_id)); total,curtiu=cur.fetchone()
         conn.commit(); cur.close(); conn.close()
         if ja_curtiu:
-            aviso="Curtida removida e carta retirada da wishlist." if removeu_wishlist_auto else "Curtida removida. A carta continua na wishlist porque já estava nela antes."
+            aviso="Removida da wishlist." if removeu_wishlist_auto else "A carta continua na wishlist."
         else:
-            aviso="Curtida registrada e carta adicionada à wishlist." if adicionou_wishlist_auto else "Curtida registrada. A carta já estava na sua wishlist."
+            aviso="Adicionada à wishlist." if adicionou_wishlist_auto else "A carta já estava na wishlist."
         await q.answer(aviso,show_alert=True)
-        markup=_teclado_curtida(carta_id,q.from_user.id,total,curtiu)
+        markup=_teclado_curtida(carta_id,q.from_user.id,total)
         await q.edit_message_reply_markup(reply_markup=markup)
         return
     if q.from_user.id!=user_id:
