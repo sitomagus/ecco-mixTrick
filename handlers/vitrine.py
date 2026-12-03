@@ -8,13 +8,18 @@ def bind_namespace(namespace):
 
 __all__ = ["cmd_vitrine", "callback_vitrine", "registrar_conquistas_vitrine", "_texto_recompensas_vitrine"]
 
-CORTES_VITRINE = {1: 50, 2: 40, 3: 35, 4: 30, 5: 10, 6: 1}
-RECOMPENSAS_VITRINE = {1: 5, 2: 10, 3: 15, 4: 25, 5: 50, 6: 100}
+CORTES_VITRINE = {1: 50, 2: 40, 3: 35, 4: 30, 5: 10}
+RECOMPENSAS_VITRINE = {1: 5, 2: 7, 3: 9, 4: 12, 5: 15, 6: 50}
 ITENS_POR_PAGINA = 8
 
 
-def registrar_conquistas_vitrine(cur, user_id: int, carta_ids: list[int] | None = None):
-    """Credita uma única recompensa por carta quando o jogador atinge o corte."""
+def registrar_conquistas_vitrine(
+    cur,
+    user_id: int,
+    carta_ids: list[int] | None = None,
+    obtido_em_mix: bool = False,
+):
+    """Credita mixes bônus uma única vez por versão elegível da carta."""
     params: list = [user_id]
     filtro_cartas = ""
     if carta_ids is not None:
@@ -34,36 +39,46 @@ def registrar_conquistas_vitrine(cur, user_id: int, carta_ids: list[int] | None 
     """, tuple(params))
 
     novas = []
-    total_recompensa = 0
+    total_mixes = 0
     for carta_id, nome, tier, quantidade, usa_tiers in cur.fetchall():
-        corte = CORTES_VITRINE.get(int(tier))
-        recompensa = RECOMPENSAS_VITRINE.get(int(tier))
-        if corte is None or recompensa is None or int(quantidade or 0) < corte:
-            continue
+        tier = int(tier)
+        tier_vitrine = tier if usa_tiers else 1
+        if tier_vitrine == 6:
+            if not obtido_em_mix or carta_ids is None or carta_id not in ids:
+                continue
+            corte = 1
+            marco = "primeira obtenção em mix"
+        else:
+            corte = CORTES_VITRINE.get(tier_vitrine)
+            if corte is None or int(quantidade or 0) < corte:
+                continue
+            marco = f"{corte} cópias"
+        recompensa = RECOMPENSAS_VITRINE[tier_vitrine]
         cur.execute("""
-            INSERT INTO conquistas_vitrine(user_id, carta_id, tier, corte, recompensa_eccocoins)
+            INSERT INTO conquistas_vitrine_mixes(user_id, carta_id, tier, corte, recompensa_mixes)
             VALUES (%s, %s, %s, %s, %s)
             ON CONFLICT (user_id, carta_id) DO NOTHING
-            RETURNING recompensa_eccocoins
-        """, (user_id, carta_id, tier, corte, recompensa))
+            RETURNING recompensa_mixes
+        """, (user_id, carta_id, tier_vitrine, corte, recompensa))
         registrada = cur.fetchone()
         if registrada:
-            total_recompensa += int(registrada[0])
+            total_mixes += int(registrada[0])
             novas.append({
                 "carta_id": carta_id,
                 "nome": nome,
-                "tier": int(tier),
-                "tier_label": TIERS_CONFIG[int(tier)]["curto"] if usa_tiers else "Coleção unitária",
+                "tier": tier_vitrine,
+                "tier_label": TIERS_CONFIG[tier_vitrine]["curto"] if usa_tiers else "Conjunto unitário",
+                "marco": marco,
                 "corte": corte,
                 "recompensa": int(registrada[0]),
             })
 
-    if total_recompensa:
+    if total_mixes:
         cur.execute(
-            "UPDATE usuarios SET aqua_coins = COALESCE(aqua_coins, 0) + %s WHERE user_id = %s",
-            (total_recompensa, user_id),
+            "UPDATE usuarios SET giros_restantes = COALESCE(giros_restantes, 0) + %s WHERE user_id = %s",
+            (total_mixes, user_id),
         )
-    return novas, total_recompensa
+    return novas, total_mixes
 
 
 def _texto_recompensas_vitrine(conquistas: list[dict]) -> str:
@@ -77,6 +92,7 @@ def _texto_recompensas_vitrine(conquistas: list[dict]) -> str:
             carta_id=item["carta_id"],
             carta=esc(item["nome"]),
             tier=esc(item["tier_label"]),
+            marco=esc(item["marco"]),
             corte=item["corte"],
         ))
     return "\n".join(linhas)
@@ -84,30 +100,32 @@ def _texto_recompensas_vitrine(conquistas: list[dict]) -> str:
 
 def _listar_cartas_vitrine(cur, user_id: int):
     cur.execute("""
-        SELECT c.id, c.nome, c.tier, SUM(i.quantidade), v.recompensa_eccocoins, cat.usa_tiers
+        SELECT c.id, c.nome, c.tier, SUM(i.quantidade), v.recompensa_mixes, cat.usa_tiers
         FROM inventario i
         JOIN cartas c ON c.id = i.carta_id
         JOIN categorias cat ON cat.id = c.categoria_id
-        JOIN conquistas_vitrine v ON v.user_id = i.user_id AND v.carta_id = c.id
+        JOIN conquistas_vitrine_mixes v ON v.user_id = i.user_id AND v.carta_id = c.id
         WHERE i.user_id = %s AND i.quantidade > 0 AND c.event_id IS NULL
-        GROUP BY c.id, c.nome, c.tier, v.recompensa_eccocoins, cat.usa_tiers
+        GROUP BY c.id, c.nome, c.tier, v.recompensa_mixes, cat.usa_tiers
         ORDER BY c.tier DESC, c.nome COLLATE "C", c.id
     """, (user_id,))
     return [
         row for row in cur.fetchall()
-        if int(row[3] or 0) >= CORTES_VITRINE.get(int(row[2]), 10**9)
+        if int(row[3] or 0) >= (
+            1 if row[5] and int(row[2]) == 6 else CORTES_VITRINE.get(int(row[2]) if row[5] else 1, 10**9)
+        )
     ]
 
 
 async def _mostrar_vitrine(target, context, user_id: int, page: int = 0):
     conn = get_db()
     cur = conn.cursor()
-    conquistas, total_recompensa = registrar_conquistas_vitrine(cur, user_id)
+    conquistas, _ = registrar_conquistas_vitrine(cur, user_id)
     itens = _listar_cartas_vitrine(cur, user_id)
     cur.execute("SELECT apelido, username FROM usuarios WHERE user_id = %s", (user_id,))
     pessoa = cur.fetchone()
-    cur.execute("SELECT aqua_coins FROM usuarios WHERE user_id = %s", (user_id,))
-    saldo = cur.fetchone()
+    cur.execute("SELECT giros_restantes, aqua_coins FROM usuarios WHERE user_id = %s", (user_id,))
+    saldos = cur.fetchone()
     conn.commit()
     cur.close()
     conn.close()
@@ -119,12 +137,14 @@ async def _mostrar_vitrine(target, context, user_id: int, page: int = 0):
 
     if selecionados:
         linhas = []
-        for carta_id, nome, tier, quantidade, recompensa, usa_tiers in selecionados:
-            emoji = obter_emoji_tier(int(tier))
-            nome_tier = TIERS_CONFIG[int(tier)]["curto"] if usa_tiers else "Conjunto unitário"
+        for carta_id, nome, tier, quantidade, recompensa_mixes, usa_tiers in selecionados:
+            tier_exibido = int(tier) if usa_tiers else 1
+            emoji = obter_emoji_tier(tier_exibido)
+            nome_tier = TIERS_CONFIG[tier_exibido]["curto"] if usa_tiers else "Conjunto unitário"
+            bonus = f" · 🌿 +{int(recompensa_mixes)} mixes" if int(recompensa_mixes or 0) else ""
             linhas.append(
                 f"{emoji} <code>#{carta_id}</code> <b>{esc(nome)}</b> · "
-                f"{esc(nome_tier)} · <b>{int(quantidade)}x</b> · 🫧 +{int(recompensa)} EccoCoins"
+                f"{esc(nome_tier)} · <b>{int(quantidade)}x</b>{bonus}"
             )
         itens_texto = "\n".join(linhas)
     else:
@@ -137,7 +157,8 @@ async def _mostrar_vitrine(target, context, user_id: int, page: int = 0):
         total=len(itens),
         pagina=page + 1,
         paginas=paginas,
-        saldo=int(saldo[0] or 0) if saldo else 0,
+        mixes=int(saldos[0] or 0) if saldos else 0,
+        saldo=int(saldos[1] or 0) if saldos else 0,
     )
     if conquistas:
         texto += _texto_recompensas_vitrine(conquistas)

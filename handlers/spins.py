@@ -664,11 +664,11 @@ async def _processar_giros_core(
                 )
                 status_por_carta[cid] = {"qtd_total": ganhas, "eh_nova": True}
 
-        conquistas_vitrine, _ = registrar_conquistas_vitrine(
-            cur, user.id, list(contagem_sorteio.keys())
+        conquistas_vitrine, mixes_bonus_vitrine = registrar_conquistas_vitrine(
+            cur, user.id, list(contagem_sorteio.keys()), obtido_em_mix=True
         )
 
-        giros_restantes = giros - qtd_efetiva
+        giros_restantes = giros - qtd_efetiva + mixes_bonus_vitrine
         rodape_txt = renderizar_template(
             obter_texto_publico("giro_rodape"),
             apelido=esc(apelido_user),
@@ -783,6 +783,7 @@ async def _processar_giros_core(
                     f"{cabecalho}\n\n🌟 <b>Destaque:</b> {destaque_emoji} "
                     f"<b>#{d_id} {esc(d_nome)}</b> <i>[{destaque_info['curto']}]</i>\n"
                     "📄 A lista completa dos mixes está no arquivo anexado."
+                    f"{recompensa_vitrine}"
                 )
                 await enviar_midia_carta(reply_anchor, d_file, d_media, legenda_curta, bot=bot)
 
@@ -798,7 +799,7 @@ async def _processar_giros_core(
                         "",
                         "Conquistas da Vitrine:",
                         *[
-                            f"+{item['recompensa']} EccoCoins — #{item['carta_id']} {item['nome']} ({TIERS_CONFIG[item['tier']]['curto']})"
+                            f"+{item['recompensa']} mixes bônus — #{item['carta_id']} {item['nome']} ({TIERS_CONFIG[item['tier']]['curto']})"
                             for item in conquistas_vitrine
                         ],
                     ])

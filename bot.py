@@ -204,16 +204,16 @@ TEXTOS_PADRAO = {
         "🪟 <b>Vitrine de {apelido}</b> · cativeiro\n"
         "Cartas acumuladas que atingiram o corte do tier. Se a quantidade cair abaixo do corte, a carta sai da Vitrine. A recompensa é paga uma vez por carta.\n\n"
         "{itens}\n\n"
-        "💠 {total} carta(s) na Vitrine · 🫧 Saldo: {saldo} EccoCoins\n"
+        "💠 {total} carta(s) na Vitrine · 🌿 {mixes} mixes disponíveis\n"
         "🧭 Página {pagina}/{paginas}"
     ),
     "vitrine_vazia": (
         "💧 Sua Vitrine está se formando. Cartas aparecem automaticamente ao alcançar o corte.\n"
-        "Tier 1: 50 cópias (+5 EccoCoins) · Tier 2: 40 (+10) · Tier 3: 35 (+15)\n"
-        "Tier 4: 30 (+25) · Tier 5: 10 (+50) · SS+: 1 (+100).\n"
+        "Tier 1: 50 cópias (+5 mixes) · Tier 2: 40 (+7) · Tier 3: 35 (+9)\n"
+        "Tier 4: 30 (+12) · Tier 5: 10 (+15) · SS+: primeira obtenção em mix (+50 mixes).\n"
         "Categorias sem tiers usam o corte do Tier 1; cartas de evento não entram."
     ),
-    "vitrine_recompensa": "• #{carta_id} {carta} · {tier}, {corte} cópias · 🫧 +{recompensa} EccoCoins",
+    "vitrine_recompensa": "• #{carta_id} {carta} · {tier} · {marco} · 🌿 +{recompensa} mixes bônus",
     "carta_texto": (
         "{tier_label} · <b>{carta_id}. {nome}</b>\n"
         "💿 <b>{cat_codigo}. {local}</b>\n"
@@ -336,12 +336,12 @@ TEXTOS_META = {
     },
     "vitrine_texto": {
         "titulo": "🪟 Texto do /vitrine · cativeiro",
-        "vars": "{apelido}, {itens}, {total}, {pagina}, {paginas}, {saldo}",
+        "vars": "{apelido}, {itens}, {total}, {pagina}, {paginas}, {mixes}, {saldo}",
     },
     "vitrine_vazia": {"titulo": "💧 /vitrine · Nenhuma carta atingiu o corte", "vars": "(sem variáveis)"},
     "vitrine_recompensa": {
         "titulo": "🫧 /vitrine · Recompensa conquistada",
-        "vars": "{carta_id}, {carta}, {tier}, {corte}, {recompensa}",
+        "vars": "{carta_id}, {carta}, {tier}, {marco}, {corte}, {recompensa}",
     },
     "carta_texto": {
         "titulo": "🎴 Detalhes da carta · /carta e catálogo",
@@ -870,6 +870,25 @@ def iniciar_banco():
             conquistada_em TIMESTAMPTZ NOT NULL DEFAULT NOW(),
             PRIMARY KEY (user_id, carta_id)
         );
+        CREATE TABLE IF NOT EXISTS conquistas_vitrine_mixes (
+            user_id BIGINT NOT NULL REFERENCES usuarios(user_id) ON DELETE CASCADE,
+            carta_id INTEGER NOT NULL REFERENCES cartas(id) ON DELETE CASCADE,
+            tier SMALLINT NOT NULL CHECK (tier BETWEEN 1 AND 6),
+            corte INTEGER NOT NULL,
+            recompensa_mixes INTEGER NOT NULL,
+            conquistada_em TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            PRIMARY KEY (user_id, carta_id)
+        );
+    """)
+
+    # Preserve one-time claims already recorded by the previous EccoCoin version.
+    # SS+ is intentionally excluded: its new bonus is only claimable from a mix.
+    cur.execute("""
+        INSERT INTO conquistas_vitrine_mixes(user_id, carta_id, tier, corte, recompensa_mixes)
+        SELECT user_id, carta_id, tier, corte, 0
+        FROM conquistas_vitrine
+        WHERE tier BETWEEN 1 AND 5
+        ON CONFLICT (user_id, carta_id) DO NOTHING
     """)
 
     cur.execute("SELECT 1 FROM bot_migrations WHERE versao='curtidas_wishlist_sync_v1'")
@@ -1055,6 +1074,19 @@ def converter_emojis_premium_para_basicos(texto: str) -> str:
 
 def obter_texto_publico(chave: str, versao: str | None = None) -> str:
     texto = obter_config_valor(chave, TEXTOS_PADRAO.get(chave, ""))
+    # Corrige modelos salvos antes da Vitrine passar a pagar mixes bônus.
+    if chave == "vitrine_texto":
+        texto = texto.replace("🫧 Saldo: {saldo} EccoCoins", "🌿 {mixes} mixes disponíveis")
+    elif chave == "vitrine_recompensa":
+        texto = texto.replace("{corte} cópias", "{marco}")
+        texto = texto.replace("🫧 +{recompensa} EccoCoins", "🌿 +{recompensa} mixes bônus")
+    elif chave == "vitrine_vazia":
+        texto = texto.replace("(+5 EccoCoins)", "(+5 mixes)")
+        texto = texto.replace("Tier 2: 40 (+10)", "Tier 2: 40 (+7 mixes)")
+        texto = texto.replace("Tier 3: 35 (+15)", "Tier 3: 35 (+9 mixes)")
+        texto = texto.replace("Tier 4: 30 (+25)", "Tier 4: 30 (+12 mixes)")
+        texto = texto.replace("Tier 5: 10 (+50)", "Tier 5: 10 (+15 mixes)")
+        texto = texto.replace("SS+: 1 (+100)", "SS+: primeira obtenção em mix (+50 mixes)")
     # Textos personalizados antigos continuam funcionando com a nova nomenclatura.
     texto = re.sub(r"(?<![\w{])girar(?![\w}])", "mixar", texto, flags=re.IGNORECASE)
     texto = re.sub(r"(?<![\w{])giro\(s\)(?![\w}])", "mixes", texto, flags=re.IGNORECASE)
