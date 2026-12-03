@@ -107,6 +107,13 @@ TEXTOS_PADRAO = {
         "• /natalpresente <code>@pessoa</code> — Presentear carta(s) do evento de Natal\n"
         "• /pular — Pular a dedicatória opcional durante um presente de evento"
     ),
+    "colecao_texto": (
+        "🎴 <b>{titulo}</b>\n\n"
+        "🐻 Encontrei as seguintes cartas no seu armazém:\n\n"
+        "{itens}\n\n"
+        "📦 Seu armazém possui <b>{copias}</b> cópias de <b>{qtd_cartas}</b> cartas.\n"
+        "📄 Página {pagina}/{paginas}"
+    ),
     "menu_girar": (
         "🫧 <b>{apelido}</b> • 🍃 Giros restantes: <b>{giros}</b>\n"
         "Escolha a categoria:"
@@ -204,6 +211,11 @@ TEXTOS_META = {
     "comandos_texto": {
         "titulo": "📜 Texto do /comandos",
         "vars": "(sem variáveis obrigatórias)",
+    },
+    "colecao_texto": {
+        "titulo": "🎴 Texto do /colecao",
+        "vars": "{titulo}, {itens}, {copias}, {qtd_cartas}, {pagina}, {paginas}",
+        "media": True,
     },
     "menu_girar": {
         "titulo": "🎰 Cabeçalho do /girar",
@@ -1092,13 +1104,13 @@ async def _regenerar_cartas_moldura_evento(context, event_id: int, moldura_bytes
             print(f"Falha ao atualizar moldura do evento na carta #{card_id}: {exc}", flush=True)
     return atualizadas
 
-async def enviar_midia_carta(message, file_id: str, media_type: str, legenda: str, bot=None):
+async def enviar_midia_carta(message, file_id: str, media_type: str, legenda: str, bot=None, reply_markup=None):
     """Envia a foto/GIF da carta com fallback seguro para grupos com restrições."""
     try:
         if media_type == "animation":
-            await message.reply_animation(animation=file_id, caption=legenda, parse_mode="HTML")
+            await message.reply_animation(animation=file_id, caption=legenda, parse_mode="HTML", reply_markup=reply_markup)
         else:
-            await message.reply_photo(photo=file_id, caption=legenda, parse_mode="HTML")
+            await message.reply_photo(photo=file_id, caption=legenda, parse_mode="HTML", reply_markup=reply_markup)
         return
     except Exception:
         pass
@@ -1106,7 +1118,7 @@ async def enviar_midia_carta(message, file_id: str, media_type: str, legenda: st
     bot_ref = bot or message.get_bot()
     chat_id = message.chat_id
     thread_id = getattr(message, "message_thread_id", None)
-    kwargs = {"chat_id": chat_id, "caption": legenda, "parse_mode": "HTML"}
+    kwargs = {"chat_id": chat_id, "caption": legenda, "parse_mode": "HTML", "reply_markup": reply_markup}
     if thread_id:
         kwargs["message_thread_id"] = thread_id
 
@@ -1116,7 +1128,7 @@ async def enviar_midia_carta(message, file_id: str, media_type: str, legenda: st
         else:
             await bot_ref.send_photo(photo=file_id, **kwargs)
     except Exception:
-        text_kwargs = {"chat_id": chat_id, "text": legenda, "parse_mode": "HTML"}
+        text_kwargs = {"chat_id": chat_id, "text": legenda, "parse_mode": "HTML", "reply_markup": reply_markup}
         if thread_id:
             text_kwargs["message_thread_id"] = thread_id
         await bot_ref.send_message(**text_kwargs)

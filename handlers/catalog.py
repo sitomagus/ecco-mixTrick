@@ -418,84 +418,98 @@ async def cmd_colecao(update: Update, context: ContextTypes.DEFAULT_TYPE):
     verificar_usuario(user.id, user.username)
     tag_name = " ".join(context.args).strip() if context.args else None
     await _mostrar_colecao(msg, user.id, user.username, 0, tag_name=tag_name, callback_prefix="col")
-    return
-    apelido_user, _ = obter_apelido(user.id, user.username)
 
+async def _mostrar_colecao(target, user_id: int, username: str | None = None, page: int = 0, tag_name: str | None = None, callback_prefix: str = "colecao"):
     conn = get_db()
     cur = conn.cursor()
-    cur.execute("""
-        SELECT c.id, c.nome, c.tier, i.quantidade
-        FROM inventario i
-        JOIN cartas c ON i.carta_id = c.id
-        WHERE i.user_id = %s
-        ORDER BY c.nome ASC, c.tier ASC
-    """, (user.id,))
-    itens = cur.fetchall()
-
-    if not itens:
-        await msg.reply_text("Sua coleção está vazia. Use /girar para pegar sua primeira carta!")
-        cur.close()
-        conn.close()
-        return
-
-    cur.execute("SELECT LOWER(nome), COUNT(*) FROM cartas GROUP BY LOWER(nome)")
-    totais = dict(cur.fetchall())
+    if tag_name:
+        cur.execute("""
+            SELECT c.id, c.nome, c.tier, SUM(i.quantidade)
+            FROM inventario i
+            JOIN cartas c ON c.id = i.carta_id
+            JOIN carta_tags ct ON ct.carta_id = c.id
+            JOIN tags t ON t.id = ct.tag_id
+            WHERE i.user_id = %s AND i.quantidade > 0 AND LOWER(t.nome) = LOWER(%s)
+            GROUP BY c.id, c.nome, c.tier
+            ORDER BY c.id
+        """, (user_id, tag_name))
+    else:
+        cur.execute("""
+            SELECT c.id, c.nome, c.tier, SUM(i.quantidade)
+            FROM inventario i JOIN cartas c ON c.id = i.carta_id
+            WHERE i.user_id = %s AND i.quantidade > 0
+            GROUP BY c.id, c.nome, c.tier
+            ORDER BY c.id
+        """, (user_id,))
+    rows = cur.fetchall()
     cur.close()
     conn.close()
 
-    agrupado = {}
-    for cid, nome, tier, qtd in itens:
-        agrupado.setdefault(nome, []).append((cid, tier, qtd))
+    tags_por_carta = _tags_por_carta([row[0] for row in rows])
+    apelido, _ = obter_apelido(user_id, username or "")
+    media_id = obter_config_valor("texto_midia_colecao_texto_id", "")
+    media_type = obter_config_valor("texto_midia_colecao_texto_type", "animation")
+    page_size = 7
 
-    linhas = [f"🫧 <b>Coleção de {esc(apelido_user)}</b>\n"]
-    for nome, lista in agrupado.items():
-        total_existentes = totais.get(nome.lower(), len(lista))
-        selo = f"{obter_emoji_tier(5)} " if len(lista) == 5 else ""
-        resumo_tiers = ", ".join([f"T{t} (<code>#{cid}</code> x{qtd})" for cid, t, qtd in lista])
-        linhas.append(f"{selo}<b>{esc(nome)}</b> [{len(lista)}/{total_existentes}]: {resumo_tiers}")
+    while True:
+        pages = max(1, (len(rows) + page_size - 1) // page_size)
+        page = max(0, min(page, pages - 1))
+        page_rows = rows[page * page_size:(page + 1) * page_size]
+        item_lines = []
+        for card_id, card_name, tier, quantity in page_rows:
+            item_lines.append(
+                f"{obter_emoji_tier(tier)} <b>{card_id}.</b> {esc(card_name)} <i>({quantity}x)</i>"
+            )
+            tags_text = _texto_tags([card_id], tags_por_carta)
+            if tags_text:
+                item_lines.append(f"   {tags_text}")
+        if not item_lines:
+            item_lines = ["Ainda não há cartas nesta coleção.", "Use /girar para encontrar sua primeira carta!"]
 
-    linhas.append("\n<i>Use /artista nome para ver detalhes ou /ranking nome para ver o top jogadores.</i>")
-    await msg.reply_text("\n".join(linhas)[:4000], parse_mode="HTML")
+        titulo = f"Coleção · #{esc(tag_name)}" if tag_name else f"Coleção de {esc(apelido)}"
+        text = renderizar_template(
+            obter_texto_publico("colecao_texto"),
+            titulo=titulo,
+            itens="\n".join(item_lines),
+            copias=sum(int(row[3]) for row in rows),
+            qtd_cartas=len(rows),
+            pagina=page + 1,
+            paginas=pages,
+        )
+        if not media_id or len(text) <= 950 or page_size <= 1:
+            break
+        page_size -= 1
 
-async def _mostrar_colecao(target, user_id: int, username: str | None = None, page: int = 0, tag_name: str | None = None, callback_prefix: str = "colecao"):
-    conn=get_db(); cur=conn.cursor()
-    if tag_name:
-        cur.execute("SELECT c.id,c.nome,c.tier,i.quantidade FROM inventario i JOIN cartas c ON c.id=i.carta_id JOIN carta_tags ct ON ct.carta_id=c.id JOIN tags t ON t.id=ct.tag_id WHERE i.user_id=%s AND LOWER(t.nome)=LOWER(%s) ORDER BY c.nome,c.tier,c.id",(user_id,tag_name))
+    buttons = []
+    if pages > 1:
+        nav = []
+        tag_arg = f"|{tag_name}" if tag_name else ""
+        if page:
+            nav.append(InlineKeyboardButton("⬅️ Anterior", callback_data=f"{callback_prefix}|{page-1}|{user_id}{tag_arg}"))
+        nav.append(InlineKeyboardButton(f"{page+1}/{pages}", callback_data=f"{callback_prefix}|noop"))
+        if page + 1 < pages:
+            nav.append(InlineKeyboardButton("Próxima ➡️", callback_data=f"{callback_prefix}|{page+1}|{user_id}{tag_arg}"))
+        buttons.append(nav)
+    markup = InlineKeyboardMarkup(buttons) if buttons else None
+
+    if hasattr(target, "edit_message_text"):
+        message = target.message
+        if getattr(message, "photo", None) or getattr(message, "animation", None):
+            if len(text) <= 1024:
+                await target.edit_message_caption(caption=text, parse_mode="HTML", reply_markup=markup)
+            else:
+                await target.edit_message_reply_markup(reply_markup=None)
+                await message.reply_text(text, parse_mode="HTML", reply_markup=markup)
+        else:
+            await target.edit_message_text(text, parse_mode="HTML", reply_markup=markup)
+    elif media_id:
+        if len(text) <= 1024:
+            await enviar_midia_carta(target, media_id, media_type, text, bot=target.get_bot(), reply_markup=markup)
+        else:
+            await enviar_midia_carta(target, media_id, media_type, "", bot=target.get_bot())
+            await target.reply_text(text, parse_mode="HTML", reply_markup=markup)
     else:
-        cur.execute("SELECT c.id,c.nome,c.tier,i.quantidade FROM inventario i JOIN cartas c ON c.id=i.carta_id WHERE i.user_id=%s ORDER BY c.nome,c.tier,c.id",(user_id,))
-    rows=cur.fetchall()
-    cur.execute("SELECT LOWER(nome),COUNT(*) FROM cartas GROUP BY LOWER(nome)")
-    total_tiers=dict(cur.fetchall()); cur.close(); conn.close()
-    tags_por_carta=_tags_por_carta([row[0] for row in rows])
-    apelido,_=obter_apelido(user_id,username or "")
-    if not rows:
-        text=f"Sua coleção está vazia. Use /girar para pegar sua primeira carta!"
-        markup=None
-    else:
-        grouped={}
-        for cid,nome,tier,qty in rows: grouped.setdefault(nome,[]).append((cid,tier,qty))
-        entries=list(grouped.items()); size=8; pages=max(1,(len(entries)+size-1)//size); page=max(0,min(page,pages-1))
-        titulo_colecao=f"Coleção #{esc(tag_name)}" if tag_name else f"Coleção de {esc(apelido)}"
-        lines=[f"🫧 <b>{titulo_colecao}</b> · página {page+1}/{pages}\n"]
-        for name, variants in entries[page*size:(page+1)*size]:
-            n_total=total_tiers.get(name.lower(),len(variants))
-            versions=", ".join(f"T{t} (<code>#{cid}</code> ×{qty})" for cid,t,qty in variants)
-            lines.append(f"<b>{esc(name)}</b> [{len(variants)}/{n_total}]: {versions}")
-            tags_text=_texto_tags([cid for cid,_,_ in variants],tags_por_carta)
-            if tags_text: lines.append(f"  {tags_text}")
-        lines.append("\n<i>Use /artista nome ou /ranking nome para ver progresso e ranking.</i>")
-        buttons=[]
-        if pages>1:
-            nav=[]
-            if page: nav.append(InlineKeyboardButton("⬅️",callback_data=f"{callback_prefix}|{page-1}|{user_id}"+(f"|{tag_name}" if tag_name else "")))
-            nav.append(InlineKeyboardButton(f"{page+1}/{pages}",callback_data=f"{callback_prefix}|noop"))
-            if page+1<pages: nav.append(InlineKeyboardButton("➡️",callback_data=f"{callback_prefix}|{page+1}|{user_id}"+(f"|{tag_name}" if tag_name else "")))
-            buttons.append(nav)
-        markup=InlineKeyboardMarkup(buttons) if buttons else None; text="\n".join(lines)
-    if hasattr(target,"edit_message_text"):
-        await target.edit_message_text(text,parse_mode="HTML",reply_markup=markup)
-    else:
-        await target.reply_text(text,parse_mode="HTML",reply_markup=markup)
+        await target.reply_text(text, parse_mode="HTML", reply_markup=markup)
 
 async def callback_colecao(update: Update, context: ContextTypes.DEFAULT_TYPE):
     q=update.callback_query; p=q.data.split("|")

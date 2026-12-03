@@ -14,6 +14,7 @@ def _area_texto_publico(chave: str) -> str:
     if chave.startswith("casamento_"): return "/casar"
     if chave == "start_texto": return "/start"
     if chave == "comandos_texto": return "/comandos"
+    if chave == "colecao_texto": return "/colecao"
     if chave.startswith("giro") or chave in ("menu_girar","sem_giros"): return "/girar"
     if chave.startswith("troca_"): return "/trocar"
     if chave.startswith("doacao_"): return "/doar"
@@ -24,6 +25,8 @@ def _area_texto_publico(chave: str) -> str:
 def _montar_home_textos(page: int = 0) -> tuple[str, InlineKeyboardMarkup]:
     tem_midia_start = bool(obter_config_valor("start_media_id", ""))
     status_midia = "✅ GIF/Foto ativo" if tem_midia_start else "➖ Sem mídia"
+    tem_midia_colecao = bool(obter_config_valor("texto_midia_colecao_texto_id", ""))
+    status_midia_colecao = "✅ GIF/Foto ativo" if tem_midia_colecao else "➖ Sem mídia"
     chaves = list(TEXTOS_META)
     page_size = 6
     total_paginas = max(1, (len(chaves) + page_size - 1) // page_size)
@@ -31,8 +34,8 @@ def _montar_home_textos(page: int = 0) -> tuple[str, InlineKeyboardMarkup]:
 
     texto = (
         f"📝 <b>Editor de Textos Públicos e do Studio</b> — Página {page + 1}/{total_paginas}\n"
-        f"🎞️ Mídia do /start: {status_midia}\n"
-        "Digite o número ou busque pelo comando/nome. Ex.: casar, resultado ou wishlist. Para outros itens, digite ‘gif start’ ou ‘emoji tier’."
+        f"🎞️ Mídia do /start: {status_midia} · /colecao: {status_midia_colecao}\n"
+        "Digite o número ou busque pelo comando/nome. Ex.: casar, resultado, wishlist ou /colecao."
     )
 
     botoes = []
