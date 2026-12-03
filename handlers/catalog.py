@@ -489,9 +489,8 @@ async def _mostrar_colecao(target, user_id: int, username: str | None = None, pa
         for grupo in page_rows:
             card_name = grupo["nome"]
             status_conjuntos = [progresso[chave] for chave in grupo["conjuntos"] if chave in progresso]
+            possui_ss_plus = any(status["ss_plus"] for status in status_conjuntos)
             indicadores = []
-            if any(status["ss_plus"] for status in status_conjuntos):
-                indicadores.append("✴️")
             completo = bool(status_conjuntos) and all(
                 status["total"] > 0 and status["obtidas"] == status["total"]
                 for status in status_conjuntos
@@ -501,9 +500,10 @@ async def _mostrar_colecao(target, user_id: int, username: str | None = None, pa
             if any(status["unitaria"] for status in status_conjuntos) or not completo:
                 indicadores.append("🛜")
             prefixo = (" ".join(indicadores) + " ") if indicadores else ""
+            sufixo_ss = " ✴️" if possui_ss_plus else ""
             item_lines.append(
                 f"{prefixo}<code>#{min(grupo['carta_ids'])}</code> "
-                f"<b>{esc(card_name)}</b> <i>({grupo['copias']}x)</i>"
+                f"<b>{esc(card_name)}</b> <i>({grupo['copias']}x)</i>{sufixo_ss}"
             )
         if not item_lines:
             item_lines = ["Ainda não há cartas nesta coleção.", "Use /mixar para encontrar sua primeira carta!"]
