@@ -132,9 +132,13 @@ TEXTOS_PADRAO = {
     ),
     "info_cartas": (
         "🎴 <b>Cartas e coleção</b>\n\n"
-        "Use /colecao para ver suas cartas e quantas cópias possui. /carta permite consultar uma carta pelo nome ou ID; /tag e /col ajudam a explorar cartas agrupadas por tags.\n\n"
-        "Na /colecao: ✴️ indica que você possui uma carta SS+ daquele conjunto; ❇️ indica que obteve todas as cartas cadastradas; 🛜 indica coleção unitária/de evento ou ainda incompleta. A legenda também aparece no álbum.\n\n"
-        "Sua wishlist ajuda a acompanhar as cartas que está procurando."
+        "Use /colecao para ver suas cartas e o total de cópias. Para consultar uma carta específica, use /carta com o nome ou o ID.\n\n"
+        "Explore cartas com /tag ou filtre sua coleção por tag com /col.\n\n"
+        "Na coleção, os símbolos mostram seu progresso por artista ou personagem:\n\n"
+        "<blockquote>✴️ Você tem uma carta SS+ deste artista ou personagem.\n"
+        "❇️ Você já tem todas as versões cadastradas.\n"
+        "🛜 O conjunto tem tier único, é de evento ou ainda está incompleto.</blockquote>\n\n"
+        "Sua wishlist reúne as cartas que você quer encontrar."
     ),
     "info_tiers": (
         "🎴 <b>Tiers · raridade das cartas</b>\n\n"
