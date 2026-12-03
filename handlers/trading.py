@@ -341,6 +341,8 @@ async def callback_troca(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     _adicionar_inventario(cur, dest_id, c_oferecida, 1)
     _adicionar_inventario(cur, rem_id, c_pedida, 1)
+    conquistas_destino, _ = registrar_conquistas_vitrine(cur, dest_id, [c_oferecida])
+    conquistas_remetente, _ = registrar_conquistas_vitrine(cur, rem_id, [c_pedida])
     cur.execute("UPDATE trocas SET status = 'aceita' WHERE id = %s", (troca_id,))
     conn.commit()
     cur.close()
@@ -348,6 +350,16 @@ async def callback_troca(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     await query.answer("Troca concluída!")
     await query.edit_message_text(renderizar_template(obter_texto_publico("troca_aceita"), troca_id=troca_id), parse_mode="HTML")
+    for user_id, conquistas in ((dest_id, conquistas_destino), (rem_id, conquistas_remetente)):
+        if conquistas:
+            try:
+                await context.bot.send_message(
+                    chat_id=user_id,
+                    text=_texto_recompensas_vitrine(conquistas),
+                    parse_mode="HTML",
+                )
+            except Exception:
+                pass
     await _avisar_troca_encerrada(context.bot, troca_id, rem_id, dest_id, origin_chat_id, "foi aceita")
 
 async def cmd_doar(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -466,6 +478,9 @@ async def callback_doarui(update: Update, context: ContextTypes.DEFAULT_TYPE):
             context.user_data.pop("doarui", None)
             return
         _adicionar_inventario(cur, fluxo["target_id"], fluxo["carta_id"], quantidade)
+        conquistas_vitrine, _ = registrar_conquistas_vitrine(
+            cur, fluxo["target_id"], [fluxo["carta_id"]]
+        )
         conn.commit()
         cur.close()
         conn.close()
@@ -480,7 +495,7 @@ async def callback_doarui(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     quantidade=quantidade,
                     carta=esc(carta[0]),
                     remetente=esc(nome_remetente),
-                ),
+                ) + _texto_recompensas_vitrine(conquistas_vitrine),
                 parse_mode="HTML",
             )
         except Exception:

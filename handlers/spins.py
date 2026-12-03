@@ -664,6 +664,10 @@ async def _processar_giros_core(
                 )
                 status_por_carta[cid] = {"qtd_total": ganhas, "eh_nova": True}
 
+        conquistas_vitrine, _ = registrar_conquistas_vitrine(
+            cur, user.id, list(contagem_sorteio.keys())
+        )
+
         giros_restantes = giros - qtd_efetiva
         rodape_txt = renderizar_template(
             obter_texto_publico("giro_rodape"),
@@ -718,6 +722,7 @@ async def _processar_giros_core(
             )
             if tier == 6:
                 legenda += "\n\n💠 <b>SS+ ultra raro!</b> Você pode vender esta carta na loja por <b>1.000 EccoCoins</b>."
+            legenda += _texto_recompensas_vitrine(conquistas_vitrine)
 
             tags_text=_texto_tags([carta_id],tags_por_carta)
             if tags_text: legenda += "\n"+tags_text
@@ -766,6 +771,10 @@ async def _processar_giros_core(
                 if c_tier == 6:
                     linhas.append("💠 <b>SS+ ultra raro!</b> Cada carta SS+ pode ser vendida por <b>1.000 EccoCoins</b> na loja.")
 
+            recompensa_vitrine = _texto_recompensas_vitrine(conquistas_vitrine)
+            if recompensa_vitrine:
+                linhas.append(recompensa_vitrine)
+
             legenda = "\n".join(linhas)
             if len(legenda) <= 1000:
                 await enviar_midia_carta(reply_anchor, d_file, d_media, legenda, bot=bot)
@@ -784,6 +793,15 @@ async def _processar_giros_core(
                     "",
                     "Cartas obtidas (na ordem dos mixes):",
                 ]
+                if conquistas_vitrine:
+                    linhas_txt.extend([
+                        "",
+                        "Conquistas da Vitrine:",
+                        *[
+                            f"+{item['recompensa']} EccoCoins — #{item['carta_id']} {item['nome']} ({TIERS_CONFIG[item['tier']]['curto']})"
+                            for item in conquistas_vitrine
+                        ],
+                    ])
                 for indice, carta in enumerate(sorteadas, start=1):
                     cid, nome, *_resto, tier = carta[:9]
                     tier_nome = TIERS_CONFIG[tier]["curto"]

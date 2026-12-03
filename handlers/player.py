@@ -67,80 +67,144 @@ async def cmd_comandos(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
     if not msg or not user:
         return
-
     verificar_usuario(user.id, user.username)
+    page = int(context.args[0]) - 1 if context.args and context.args[0].isdigit() else 0
+    texto, markup = _pagina_comandos(page)
+    await msg.reply_text(texto, parse_mode="HTML", reply_markup=markup)
+
+
+def _pagina_comandos(page: int = 0):
     texto = obter_texto_publico("comandos_texto")
-    obrigatorios = [
-        ("/start", "• /start ou /ajuda — Abrir o bot e ver as informações iniciais"),
-        ("/comandos", "• /comandos ou /comados — Ver esta lista de comandos"),
-        ("/apelido", "• /apelido <code>nome</code> — Registrar seu apelido permanente"),
-        ("/info", "• /info — Guia do Ecco-Mix Trick por páginas"),
-        ("/perfil", "• /perfil [pessoa] — Ver seu perfil ou o perfil de outra pessoa"),
-        ("/casar", "• /casar <code>@pessoa</code> ou apelido — Fazer uma proposta de casamento"),
-        ("/divorciar", "• /divorciar — Encerrar seu casamento"),
-        ("/meuid", "• /meuid — Ver seu ID numérico do Telegram"),
-        ("/mixar", "• /mixar — Escolher categoria e subcategoria; use <code>/mixar musica</code> para abrir Música ou <code>/mixar multiplo</code> para vários mixes"),
-        ("/catalogo", "• /catalogo ou /cartas — Ver as cartas cadastradas"),
-        ("/colecao", "• /colecao ou /col [tag] — Ver sua coleção, opcionalmente filtrada por tag"),
-        ("/artista", "• /artista <code>nome</code> — Ver seu progresso nos tiers de um artista/personagem"),
-        ("/ranking", "• /ranking ou /top [nome] — Ver o ranking de jogadores por artista/personagem"),
-        ("/tag", "• /tag <code>nome</code> — Abrir Minha coleção ou Catálogo de uma tag"),
-        ("/carta", "• /carta <code>ID ou nome</code> — Ver uma carta e suas cópias no inventário"),
-        ("/trocar", "• /trocar <code>@pessoa</code> ou apelido — Propor uma troca"),
-        ("/doar", "• /doar <code>@pessoa</code> ou apelido — Doar cartas usando os botões"),
-        ("/wishlist", "• /wishlist [pessoa] — Editar sua lista de desejos ou consultar a de alguém"),
-        ("/loja", "• /loja — Vender cartas por EccoCoins e comprar mixes"),
-        ("/eventos", "• /eventos — Abrir eventos ativos"),
-        ("/natalpresente", "• /natalpresente <code>@pessoa</code> — Presentear cartas do evento de Natal"),
-        ("/pular", "• /pular — Pular a dedicatória opcional durante um presente de evento"),
-    ]
-    body = texto.splitlines()
-    title = body[0] if body else "📜 <b>Comandos do Ecco-Mix Trick</b>"
-    body = [line for line in body[1:] if line.strip()]
-    known = "\n".join(body)
-    for command, line in obrigatorios:
-        if not re.search(r"(?<![\w/])" + re.escape(command) + r"(?!\w)", known, re.IGNORECASE):
-            body.append(line)
-    per_page = 7
-    pages = max(1, (len(body) + per_page - 1) // per_page)
-    page = max(0, min(int(context.args[0]) - 1, pages - 1)) if context.args and context.args[0].isdigit() else 0
-    markup = None
-    if pages > 1:
-        buttons=[]; nav=[]
-        if page: nav.append(InlineKeyboardButton("⬅️ Anterior",callback_data=f"comandos|{page-1}"))
-        nav.append(InlineKeyboardButton(f"{page+1}/{pages}",callback_data="comandos|noop"))
-        if page+1<pages: nav.append(InlineKeyboardButton("Próxima ➡️",callback_data=f"comandos|{page+1}"))
-        buttons.append(nav); markup=InlineKeyboardMarkup(buttons)
-    page_text = "\n".join(body[page*per_page:(page+1)*per_page])
-    await msg.reply_text(f"{title}\n\n{page_text}", parse_mode="HTML", reply_markup=markup)
+    linhas = texto.splitlines()
+    title = linhas[0] if linhas else "📜 <b>Comandos do Ecco-Mix Trick</b>"
+    prefixos = ("🌱 <b>", "🎧 <b>", "🏷️ <b>", "🫧 <b>", "💠 <b>")
+    secoes = []
+    secao_atual = None
+    for linha in linhas[1:]:
+        linha = linha.strip()
+        if not linha:
+            continue
+        if linha.startswith(prefixos):
+            secao_atual = linha
+        elif linha.startswith("• ") and secao_atual:
+            secoes.append((secao_atual, linha))
+
+    # Bancos existentes ainda podem guardar a lista antiga, sem seções. Classifica
+    # as próprias linhas salvas para manter edições feitas no Studio.
+    if not secoes:
+        secoes_por_comando = {
+            "start": "🌱 <b>Começar e perfil</b>", "ajuda": "🌱 <b>Começar e perfil</b>",
+            "apelido": "🌱 <b>Começar e perfil</b>", "perfil": "🌱 <b>Começar e perfil</b>",
+            "casar": "🌱 <b>Começar e perfil</b>", "divorciar": "🌱 <b>Começar e perfil</b>",
+            "meuid": "🌱 <b>Começar e perfil</b>", "info": "🌱 <b>Começar e perfil</b>",
+            "comandos": "🌱 <b>Começar e perfil</b>", "comados": "🌱 <b>Começar e perfil</b>",
+            "mixar": "🎧 <b>Mixes e cartas</b>", "girar": "🎧 <b>Mixes e cartas</b>",
+            "catalogo": "🎧 <b>Mixes e cartas</b>", "cartas": "🎧 <b>Mixes e cartas</b>",
+            "carta": "🎧 <b>Mixes e cartas</b>", "artista": "🎧 <b>Mixes e cartas</b>",
+            "colecao": "🎧 <b>Mixes e cartas</b>", "col": "🎧 <b>Mixes e cartas</b>",
+            "vitrine": "🎧 <b>Mixes e cartas</b>", "tag": "🏷️ <b>Tags e rankings</b>",
+            "ranking": "🏷️ <b>Tags e rankings</b>", "top": "🏷️ <b>Tags e rankings</b>",
+            "wishlist": "🫧 <b>Wishlist e trocas</b>", "trocar": "🫧 <b>Wishlist e trocas</b>",
+            "doar": "🫧 <b>Wishlist e trocas</b>", "loja": "💠 <b>Loja e eventos</b>",
+            "eventos": "💠 <b>Loja e eventos</b>", "natalpresente": "💠 <b>Loja e eventos</b>",
+            "pular": "💠 <b>Loja e eventos</b>",
+        }
+        for linha in linhas[1:]:
+            linha = linha.strip()
+            if not linha.startswith("• "):
+                continue
+            match = re.search(r"/([\w]+)", linha)
+            secao = secoes_por_comando.get(match.group(1).lower()) if match else None
+            if secao:
+                secoes.append((secao, linha))
+
+    if not secoes:
+        linhas = TEXTOS_PADRAO["comandos_texto"].splitlines()
+        secao_atual = None
+        for linha in linhas[1:]:
+            linha = linha.strip()
+            if not linha:
+                continue
+            if linha.startswith(prefixos):
+                secao_atual = linha
+            elif linha.startswith("• ") and secao_atual:
+                secoes.append((secao_atual, linha))
+
+    # Acrescenta comandos novos aos textos que já estavam salvos antes desta
+    # reorganização, sem apagar descrições personalizadas no Studio.
+    linhas_padrao = TEXTOS_PADRAO["comandos_texto"].splitlines()
+    secao_padrao = None
+    canonicos = []
+    for linha in linhas_padrao[1:]:
+        linha = linha.strip()
+        if not linha:
+            continue
+        if linha.startswith(prefixos):
+            secao_padrao = linha
+        elif linha.startswith("• ") and secao_padrao:
+            canonicos.append((secao_padrao, linha))
+    comandos_salvos = {
+        comando.lower()
+        for _, linha in secoes
+        for comando in re.findall(r"/([\w]+)", linha)
+    }
+    for secao, linha in canonicos:
+        comandos_linha = {comando.lower() for comando in re.findall(r"/([\w]+)", linha)}
+        if comandos_linha and not comandos_linha.intersection(comandos_salvos):
+            secoes.append((secao, linha))
+            comandos_salvos.update(comandos_linha)
+    ordem_secoes = {
+        "🌱 <b>Começar e perfil</b>": 0,
+        "🎧 <b>Mixes e cartas</b>": 1,
+        "🏷️ <b>Tags e rankings</b>": 2,
+        "🫧 <b>Wishlist e trocas</b>": 3,
+        "💠 <b>Loja e eventos</b>": 4,
+    }
+    secoes = [item for _, item in sorted(enumerate(secoes), key=lambda par: (ordem_secoes.get(par[1][0], 99), par[0]))]
+
+    per_page = 6
+    pages = max(1, (len(secoes) + per_page - 1) // per_page)
+    page = max(0, min(page, pages - 1))
+    corpo = []
+    secao_exibida = None
+    for secao, linha in secoes[page * per_page:(page + 1) * per_page]:
+        if secao != secao_exibida:
+            corpo.append(secao)
+            secao_exibida = secao
+        corpo.append(linha)
+
+    nav = []
+    if page:
+        nav.append(InlineKeyboardButton("⬅️ Anterior", callback_data=f"comandos|{page - 1}"))
+    nav.append(InlineKeyboardButton(f"{page + 1}/{pages}", callback_data="comandos|noop"))
+    if page + 1 < pages:
+        nav.append(InlineKeyboardButton("Próxima ➡️", callback_data=f"comandos|{page + 1}"))
+    markup = InlineKeyboardMarkup([nav]) if pages > 1 else None
+    return f"{title}\n\n" + "\n".join(corpo), markup
+
 
 async def callback_comandos(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    q=update.callback_query
-    if not q: return
+    q = update.callback_query
+    if not q:
+        return
     await q.answer()
-    if q.data.endswith("|noop"): return
-    page=int(q.data.split("|")[1])
-    texto=obter_texto_publico("comandos_texto")
-    # Reuse the same normalization and pagination by rebuilding from the canonical list.
-    required=[
-    ("/start","• /start ou /ajuda — Abrir o bot e ver as informações iniciais"),("/comandos","• /comandos ou /comados — Ver esta lista de comandos"),("/apelido","• /apelido <code>nome</code> — Registrar seu apelido permanente"),("/info","• /info — Guia do Ecco-Mix Trick por páginas"),("/perfil","• /perfil [pessoa] — Ver seu perfil ou o perfil de outra pessoa"),("/casar","• /casar <code>@pessoa</code> ou apelido — Fazer uma proposta de casamento"),("/divorciar","• /divorciar — Encerrar seu casamento"),("/meuid","• /meuid — Ver seu ID numérico do Telegram"),("/mixar","• /mixar — Escolher uma categoria; use <code>/mixar multiplo</code> para vários mixes ou <code>/mixar musica</code> para abrir Música"),("/catalogo","• /catalogo ou /cartas — Ver as cartas cadastradas"),("/colecao","• /colecao ou /col [tag] — Ver sua coleção, opcionalmente filtrada por tag"),("/artista","• /artista <code>nome</code> — Ver seu progresso nos tiers de um artista/personagem"),("/ranking","• /ranking ou /top [nome] — Ver o ranking de jogadores por artista/personagem"),("/tag","• /tag <code>nome</code> — Abrir Minha coleção ou Catálogo de uma tag"),("/carta","• /carta <code>ID ou nome</code> — Ver uma carta e suas cópias no inventário"),("/trocar","• /trocar <code>@pessoa</code> ou apelido — Propor uma troca"),("/doar","• /doar <code>@pessoa</code> ou apelido — Doar cartas usando os botões"),("/wishlist","• /wishlist [pessoa] — Editar sua lista de desejos ou consultar a de alguém"),("/loja","• /loja — Vender cartas por EccoCoins e comprar mixes"),("/eventos","• /eventos — Abrir eventos ativos"),("/natalpresente","• /natalpresente <code>@pessoa</code> — Presentear cartas do evento de Natal"),("/pular","• /pular — Pular a dedicatória opcional durante um presente de evento"),
-    ]
-    lines=texto.splitlines(); title=lines[0] if lines else "📜 <b>Comandos do Ecco-Mix Trick</b>"; body=[line for line in lines[1:] if line.strip()]; known="\n".join(body)
-    for command,line in required:
-        if not re.search(r"(?<![\w/])"+re.escape(command)+r"(?!\w)",known,re.IGNORECASE): body.append(line)
-    size=7; pages=max(1,(len(body)+size-1)//size); page=max(0,min(page,pages-1)); nav=[]; buttons=[]
-    if page: nav.append(InlineKeyboardButton("⬅️ Anterior",callback_data=f"comandos|{page-1}"))
-    nav.append(InlineKeyboardButton(f"{page+1}/{pages}",callback_data="comandos|noop"))
-    if page+1<pages: nav.append(InlineKeyboardButton("Próxima ➡️",callback_data=f"comandos|{page+1}"))
-    buttons.append(nav)
-    content=f"{title}\n\n"+"\n".join(body[page*size:(page+1)*size])
-    await q.edit_message_text(content,parse_mode="HTML",reply_markup=InlineKeyboardMarkup(buttons))
-
+    if q.data.endswith("|noop"):
+        return
+    page = int(q.data.split("|")[1])
+    content, markup = _pagina_comandos(page)
+    await q.edit_message_text(content, parse_mode="HTML", reply_markup=markup)
 INFO_CHAVES = ("info_inicio", "info_giros", "info_cartas", "info_comunidade", "info_loja_eventos")
 
 def _info_pagina(page: int) -> tuple[str, InlineKeyboardMarkup | None]:
     page = max(0, min(page, len(INFO_CHAVES) - 1))
     content = obter_texto_publico(INFO_CHAVES[page])
+    if INFO_CHAVES[page] == "info_cartas" and "vitrine · seu cativeiro" not in content.lower():
+        content += (
+            "\n\n🪟 <b>Vitrine · seu cativeiro</b>\n"
+            "Use /vitrine para ver automaticamente as cartas acumuladas. Se a quantidade cair abaixo do corte, a carta sai da lista; a recompensa em EccoCoins é paga uma vez por carta.\n"
+            "Cortes: Tier 1 50/+5; Tier 2 40/+10; Tier 3 35/+15; Tier 4 30/+25; Tier 5 10/+50; SS+ 1/+100. "
+            "Categorias sem tiers usam o corte do Tier 1; cartas de evento ficam fora dos cortes."
+        )
     content += f"\n\n🧭 Guia {page + 1}/{len(INFO_CHAVES)}"
     nav = []
     if page:

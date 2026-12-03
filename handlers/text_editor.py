@@ -18,6 +18,7 @@ def _area_texto_publico(chave: str) -> str:
     if chave.startswith("info_"): return "/info"
     if chave.startswith("cadastro_apelido_"): return "/start · /apelido"
     if chave == "colecao_texto": return "/colecao · álbum de tag"
+    if chave.startswith("vitrine_"): return "/vitrine · cativeiro"
     if chave == "carta_texto": return "/carta · catálogo"
     if chave.startswith("giro") or chave in ("menu_girar","sem_giros"): return "/mixar"
     if chave.startswith("troca_"): return "/trocar"

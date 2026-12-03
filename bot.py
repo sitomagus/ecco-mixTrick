@@ -91,28 +91,34 @@ TEXTOS_PADRAO = {
     ),
     "comandos_texto": (
         "📜 <b>Comandos do Ecco-Mix Trick</b>\n\n"
-        "• /start ou /ajuda — Abrir o bot e ver as informações iniciais\n"
-        "• /comandos ou /comados — Ver esta lista de comandos\n"
-        "• /apelido <code>nome</code> — Registrar seu apelido permanente (não pode ser trocado)\n"
-        "• /info — Guia do Ecco-Mix Trick por páginas\n"
-        "• /perfil [pessoa] — Ver seu perfil ou o perfil de outra pessoa\n"
-        "• /casar <code>@pessoa</code> ou apelido — Fazer uma proposta de casamento\n"
-        "• /divorciar — Encerrar seu casamento\n"
-        "• /meuid — Ver seu ID numérico do Telegram\n"
-        "• /mixar — Escolher categoria e subcategoria; use <code>/mixar multiplo</code> para escolher quantos mixes fazer\n"
-        "• /catalogo ou /cartas — Ver as cartas cadastradas\n"
-        "• /colecao ou /col [tag] — Ver sua coleção, opcionalmente filtrada por tag\n"
-        "• /artista <code>nome</code> — Ver seu progresso nos tiers de um artista/personagem\n"
-        "• /ranking ou /top [nome] — Ver o ranking de jogadores por artista/personagem\n"
-        "• /tag <code>nome</code> — Abrir Minha coleção ou Catálogo de uma tag\n"
-        "• /carta <code>ID ou nome</code> — Ver uma carta e suas cópias no inventário\n"
+        "🌱 <b>Começar e perfil</b>\n"
+        "• /start ou /ajuda — Abrir o bot\n"
+        "• /apelido <code>nome</code> — Registrar seu nome permanente\n"
+        "• /perfil [pessoa] — Ver um perfil\n"
+        "• /casar e /divorciar — Gerenciar seu casamento\n"
+        "• /info — Abrir o guia do bot\n"
+        "• /meuid — Ver seu ID do Telegram\n"
+        "• /comandos ou /comados — Ver esta lista\n\n"
+        "🎧 <b>Mixes e cartas</b>\n"
+        "• /mixar ou /girar — Escolher categoria e fazer mixes; use <code>/mixar multiplo</code> para vários\n"
+        "• /catalogo ou /cartas — Explorar as cartas cadastradas\n"
+        "• /carta <code>ID ou nome</code> — Consultar uma carta\n"
+        "• /artista <code>nome</code> — Ver o progresso de um artista/personagem\n"
+        "• /colecao — Ver seu inventário agrupado\n"
+        "• /vitrine — Ver a Vitrine (seu cativeiro de cartas acumuladas)\n\n"
+        "🏷️ <b>Tags e rankings</b>\n"
+        "• /tag <code>nome</code> — Explorar uma tag\n"
+        "• /col <code>tag</code> — Ver sua coleção filtrada por tag\n"
+        "• /ranking ou /top <code>nome</code> — Ver o ranking de um artista/personagem\n\n"
+        "🫧 <b>Wishlist e trocas</b>\n"
+        "• /wishlist [pessoa] — Editar ou consultar uma wishlist\n"
         "• /trocar <code>@pessoa</code> ou apelido — Propor uma troca\n"
-        "• /doar <code>@pessoa</code> ou apelido — Doar cartas usando os botões\n"
-        "• /wishlist [pessoa] — Editar sua lista de desejos ou consultar a de alguém\n"
-        "• /loja — Vender cartas por EccoCoins e comprar mixes\n"
-        "• /eventos — Abrir eventos ativos\n"
-        "• /natalpresente <code>@pessoa</code> — Presentear carta(s) do evento de Natal\n"
-        "• /pular — Pular a dedicatória opcional durante um presente de evento"
+        "• /doar <code>@pessoa</code> ou apelido — Doar cartas por botões\n\n"
+        "💠 <b>Loja e eventos</b>\n"
+        "• /loja — Vender cartas e comprar mixes com EccoCoins\n"
+        "• /eventos — Ver eventos ativos\n"
+        "• /natalpresente <code>@pessoa</code> — Enviar um presente de Natal\n"
+        "• /pular — Pular a dedicatória do presente"
     ),
     "info_inicio": (
         "📘 <b>Bem-vinde ao Ecco-Mix Trick!</b>\n\n"
@@ -128,6 +134,8 @@ TEXTOS_PADRAO = {
         "🎴 <b>Cartas e coleção</b>\n\n"
         "Use /colecao para ver suas cartas e quantas cópias possui. /carta permite consultar uma carta pelo nome ou ID; /tag e /col ajudam a explorar cartas agrupadas por tags.\n\n"
         "Na /colecao: ✴️ indica que você possui uma carta SS+ daquele conjunto; ❇️ indica que obteve todas as cartas cadastradas; 🛜 indica coleção unitária/de evento ou ainda incompleta. A legenda também aparece no álbum.\n\n"
+        "🪟 <b>Vitrine · seu cativeiro</b>: use /vitrine para ver automaticamente as cartas acumuladas. Ao atingir o corte, você recebe EccoCoins uma única vez por carta. Se vender ou transferir cópias e ficar abaixo do corte, a carta sai da lista; a recompensa não se repete. Cartas de evento ficam fora dos cortes por tier.\n"
+        "Cortes e recompensa: Tier 1 — 50 cópias / 5 EccoCoins; Tier 2 — 40 / 10; Tier 3 — 35 / 15; Tier 4 — 30 / 25; Tier 5 — 10 / 50; SS+ — 1 / 100.\n\n"
         "Sua wishlist ajuda a acompanhar as cartas que está procurando."
     ),
     "info_comunidade": (
@@ -161,6 +169,20 @@ TEXTOS_PADRAO = {
         "♻️ <b>{copias}</b> cópias · <b>{qtd_cartas}</b> nomes reunidos\n"
         "🎲 Álbum {pagina}/{paginas}"
     ),
+    "vitrine_texto": (
+        "🪟 <b>Vitrine de {apelido}</b> · cativeiro\n"
+        "Cartas acumuladas que atingiram o corte do tier. Se a quantidade cair abaixo do corte, a carta sai da Vitrine. A recompensa é paga uma vez por carta.\n\n"
+        "{itens}\n\n"
+        "💠 {total} carta(s) na Vitrine · 🫧 Saldo: {saldo} EccoCoins\n"
+        "🧭 Página {pagina}/{paginas}"
+    ),
+    "vitrine_vazia": (
+        "💧 Sua Vitrine está se formando. Cartas aparecem automaticamente ao alcançar o corte.\n"
+        "Tier 1: 50 cópias (+5 EccoCoins) · Tier 2: 40 (+10) · Tier 3: 35 (+15)\n"
+        "Tier 4: 30 (+25) · Tier 5: 10 (+50) · SS+: 1 (+100).\n"
+        "Categorias sem tiers usam o corte do Tier 1; cartas de evento não entram."
+    ),
+    "vitrine_recompensa": "• #{carta_id} {carta} · {tier}, {corte} cópias · 🫧 +{recompensa} EccoCoins",
     "carta_texto": (
         "{tier_label} · <b>{carta_id}. {nome}</b>\n"
         "💿 <b>{cat_codigo}. {local}</b>\n"
@@ -277,6 +299,15 @@ TEXTOS_META = {
         "titulo": "📚 Texto do /colecao e álbum de tag",
         "vars": "{titulo}, {itens}, {copias}, {qtd_cartas}, {pagina}, {paginas}",
         "media": True,
+    },
+    "vitrine_texto": {
+        "titulo": "🪟 Texto do /vitrine · cativeiro",
+        "vars": "{apelido}, {itens}, {total}, {pagina}, {paginas}, {saldo}",
+    },
+    "vitrine_vazia": {"titulo": "💧 /vitrine · Nenhuma carta atingiu o corte", "vars": "(sem variáveis)"},
+    "vitrine_recompensa": {
+        "titulo": "🫧 /vitrine · Recompensa conquistada",
+        "vars": "{carta_id}, {carta}, {tier}, {corte}, {recompensa}",
     },
     "carta_texto": {
         "titulo": "🎴 Detalhes da carta · /carta e catálogo",
@@ -794,6 +825,15 @@ def iniciar_banco():
         CREATE TABLE IF NOT EXISTS curtidas_wishlist_auto (
             user_id BIGINT NOT NULL REFERENCES usuarios(user_id) ON DELETE CASCADE,
             carta_id INTEGER NOT NULL REFERENCES cartas(id) ON DELETE CASCADE,
+            PRIMARY KEY (user_id, carta_id)
+        );
+        CREATE TABLE IF NOT EXISTS conquistas_vitrine (
+            user_id BIGINT NOT NULL REFERENCES usuarios(user_id) ON DELETE CASCADE,
+            carta_id INTEGER NOT NULL REFERENCES cartas(id) ON DELETE CASCADE,
+            tier SMALLINT NOT NULL CHECK (tier BETWEEN 1 AND 6),
+            corte INTEGER NOT NULL,
+            recompensa_eccocoins INTEGER NOT NULL,
+            conquistada_em TIMESTAMPTZ NOT NULL DEFAULT NOW(),
             PRIMARY KEY (user_id, carta_id)
         );
     """)
@@ -1414,7 +1454,7 @@ async def main():
         states={
             TX_HOME: [
                 CallbackQueryHandler(txmgr_callback, pattern=r"^txmgr\|(item\||page\||searchpage\||mode\||basic(list|page|item)\||noop$|start_media$|tiers$|close$)"),
-                CommandHandler(["start","ajuda","comandos","comados","apelido","info","perfil","casar","divorciar","meuid","mixar","girar","catalogo","cartas","colecao","col","artista","ranking","top","tag","carta","trocar","doar","wishlist","loja","eventos","natalpresente","pular"],txmgr_selecionar_texto),
+                CommandHandler(["start","ajuda","comandos","comados","apelido","info","perfil","casar","divorciar","meuid","mixar","girar","catalogo","cartas","colecao","col","vitrine","artista","ranking","top","tag","carta","trocar","doar","wishlist","loja","eventos","natalpresente","pular"],txmgr_selecionar_texto),
                 MessageHandler(filters.TEXT & ~filters.COMMAND,txmgr_selecionar_texto),
             ],
             TX_VIEW: [CallbackQueryHandler(txmgr_callback, pattern=r"^txmgr\|(item\||edit$|reset$|home$|basicpage\||text_media\||del_text_media\|)")],
@@ -1468,6 +1508,8 @@ async def main():
     app.add_handler(CommandHandler(["ranking", "top"], cmd_ranking))
     app.add_handler(CommandHandler(["colecao", "col"], cmd_colecao))
     app.add_handler(CallbackQueryHandler(callback_colecao, pattern=r"^colecao\|"))
+    app.add_handler(CommandHandler("vitrine", cmd_vitrine))
+    app.add_handler(CallbackQueryHandler(callback_vitrine, pattern=r"^vitrine\|"))
     app.add_handler(CommandHandler("tag", cmd_tag))
     app.add_handler(CommandHandler("tags", cmd_tags_admin))
     app.add_handler(CallbackQueryHandler(callback_tagadm, pattern=r"^tagadm\|"))
@@ -1573,6 +1615,7 @@ async def main():
         BotCommand("meuid", "Ver seu ID numérico"),
         BotCommand("colecao", "Ver toda a sua coleção"),
         BotCommand("col", "Ver coleção por tag"),
+        BotCommand("vitrine", "Ver sua Vitrine (cativeiro)"),
         BotCommand("catalogo", "Listar cartas por categoria"),
         BotCommand("cartas", "Listar cartas por categoria"),
         BotCommand("artista", "Ver progresso nos tiers de um artista"),
@@ -1605,11 +1648,13 @@ from handlers import categories as _category_handlers
 from handlers import text_editor as _text_editor_handlers
 from handlers import admin_studio as _admin_studio_handlers
 from handlers import subscription as _subscription_handlers
+from handlers import vitrine as _vitrine_handlers
 
 _HANDLER_MODULES = (
     _player_handlers, _spin_handlers, _catalog_handlers, _economy_handlers,
     _trading_handlers, _card_studio_handlers, _category_handlers,
     _text_editor_handlers, _admin_studio_handlers, _subscription_handlers,
+    _vitrine_handlers,
 )
 for _handler_module in _HANDLER_MODULES:
     _handler_module.bind_namespace(globals())

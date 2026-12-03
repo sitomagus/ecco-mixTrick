@@ -7,6 +7,7 @@ Os fluxos do bot foram distribuídos assim:
 - `player.py`: início, comandos, perfil, XP e casamento.
 - `spins.py`: menus de giro, sorteios e ranking.
 - `catalog.py`: catálogo, coleção, tags e ferramentas administrativas de tags.
+- `vitrine.py`: Vitrine automática do cativeiro e recompensas únicas por carta acumulada.
 - `economy.py`: wishlist, loja, venda de cartas e consulta de carta.
 - `trading.py`: inventário, trocas e doações.
 - `card_studio.py`: cadastro e edição de cartas.
