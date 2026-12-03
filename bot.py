@@ -845,6 +845,16 @@ def iniciar_banco():
                 WHERE apelido IS NOT NULL AND TRIM(apelido) <> '';
         """)
 
+    # Tags têm semântica de nome: propagam-se para todas as versões/tier do mesmo personagem.
+    cur.execute("""
+        INSERT INTO carta_tags(carta_id,tag_id)
+        SELECT destino.id,ct.tag_id
+        FROM carta_tags ct
+        JOIN cartas origem ON origem.id=ct.carta_id
+        JOIN cartas destino ON LOWER(TRIM(destino.nome))=LOWER(TRIM(origem.nome))
+        ON CONFLICT DO NOTHING
+    """)
+
     cur.execute("CREATE INDEX IF NOT EXISTS idx_inventario_user_carta ON inventario (user_id, carta_id);")
     cur.execute("CREATE INDEX IF NOT EXISTS idx_cartas_cat_sub_subsub ON cartas (categoria_id, subcategoria_id, subsubcategoria_id);")
     cur.execute("CREATE INDEX IF NOT EXISTS idx_cartas_lower_nome ON cartas (LOWER(nome));")
@@ -1424,6 +1434,9 @@ async def main():
 
     # Comandos de Admin (Studio)
     app.add_handler(CommandHandler("studio", cmd_studio_help))
+    app.add_handler(CommandHandler("infoadmin", cmd_infoadmin))
+    app.add_handler(CallbackQueryHandler(callback_infoadmin, pattern=r"^infoadmin\|"))
+    app.add_handler(CommandHandler("criar", cmd_criar_carta))
     app.add_handler(CommandHandler("filtrartier", studio_filter_tier_cmd))
     app.add_handler(CallbackQueryHandler(studio_menu_callback, pattern=r"^studio_menu$"))
     app.add_handler(CallbackQueryHandler(studio_ui_callback, pattern=r"^studio_ui\|"))

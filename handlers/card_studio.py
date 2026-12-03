@@ -1,11 +1,193 @@
 """Handlers desta área. Serviços comuns são ligados por bot.py no startup."""
 from __future__ import annotations
+from types import SimpleNamespace
 
 def bind_namespace(namespace):
     """Disponibiliza os helpers compartilhados do ponto de entrada."""
     globals().update({key: value for key, value in namespace.items() if not key.startswith("__")})
 
-__all__ = ["montar_teclado_categorias", "montar_teclado_subcategorias", "montar_teclado_subsubcategorias", "montar_teclado_nomes", "_wiz_start_common", "wiz_start", "wiz_start_event", "wiz_start_event_command", "wiz_start_add_tier", "wiz_escolher_cat", "wiz_receber_nova_cat", "wiz_decidir_sub", "wiz_escolher_sub", "wiz_receber_nova_sub", "wiz_decidir_subsub", "wiz_escolher_subsub", "wiz_receber_nova_subsub", "wiz_escolher_nome", "wiz_receber_novo_nome", "wiz_escolher_modo_tier", "wiz_receber_midia", "wiz_escolher_tier", "_salvar_nova_carta", "wiz_finish", "wiz_cancel", "_carregar_carta_dict", "_montar_lista_selecao_edicao", "_montar_resultados_edicao", "_montar_menu_edicao", "ed_start", "ed_receber_id_texto", "ed_menu_callback", "ed_receber_nome", "ed_escolher_cat", "ed_receber_nova_cat", "ed_decidir_sub", "ed_escolher_sub", "ed_receber_nova_sub", "ed_decidir_subsub", "ed_escolher_subsub", "ed_receber_nova_subsub", "ed_receber_midia", "ed_escolher_tier", "ed_cancel"]
+__all__ = ["montar_teclado_categorias", "montar_teclado_subcategorias", "montar_teclado_subsubcategorias", "montar_teclado_nomes", "_wiz_start_common", "wiz_start", "wiz_start_event", "wiz_start_event_command", "wiz_start_add_tier", "cmd_criar_carta", "wiz_escolher_cat", "wiz_receber_nova_cat", "wiz_decidir_sub", "wiz_escolher_sub", "wiz_receber_nova_sub", "wiz_decidir_subsub", "wiz_escolher_subsub", "wiz_receber_nova_subsub", "wiz_escolher_nome", "wiz_receber_novo_nome", "wiz_escolher_modo_tier", "wiz_receber_midia", "wiz_escolher_tier", "_salvar_nova_carta", "wiz_finish", "wiz_cancel", "_carregar_carta_dict", "_montar_lista_selecao_edicao", "_montar_resultados_edicao", "_montar_menu_edicao", "ed_start", "ed_receber_id_texto", "ed_menu_callback", "ed_receber_nome", "ed_escolher_cat", "ed_receber_nova_cat", "ed_decidir_sub", "ed_escolher_sub", "ed_receber_nova_sub", "ed_decidir_subsub", "ed_escolher_subsub", "ed_receber_nova_subsub", "ed_receber_midia", "ed_escolher_tier", "ed_cancel"]
+
+def _sincronizar_tags_nome(cur, nome: str, adicionar: list[str] | None = None, substituir: bool = False):
+    cur.execute("SELECT id FROM cartas WHERE LOWER(TRIM(nome))=LOWER(TRIM(%s))", (nome,))
+    carta_ids = [row[0] for row in cur.fetchall()]
+    if not carta_ids:
+        return
+    if substituir:
+        cur.execute("DELETE FROM carta_tags WHERE carta_id=ANY(%s)", (carta_ids,))
+        nomes_tags = list(adicionar or [])
+    else:
+        cur.execute("""
+            SELECT DISTINCT t.id,t.nome FROM carta_tags ct
+            JOIN cartas c ON c.id=ct.carta_id JOIN tags t ON t.id=ct.tag_id
+            WHERE LOWER(TRIM(c.nome))=LOWER(TRIM(%s)) ORDER BY LOWER(t.nome)
+        """, (nome,))
+        atuais = cur.fetchall()
+        nomes_tags = [row[1] for row in atuais]
+        conhecidos = {value.casefold() for value in nomes_tags}
+        for value in adicionar or []:
+            if value.casefold() not in conhecidos:
+                nomes_tags.append(value)
+                conhecidos.add(value.casefold())
+    tag_ids = []
+    for valor in nomes_tags:
+        cur.execute("SELECT id FROM tags WHERE LOWER(nome)=LOWER(%s)", (valor,))
+        row = cur.fetchone()
+        if row:
+            tag_id = row[0]
+        else:
+            cur.execute("INSERT INTO tags(nome) VALUES(%s) RETURNING id", (valor,))
+            tag_id = cur.fetchone()[0]
+        tag_ids.append(tag_id)
+    for carta_id in carta_ids:
+        for tag_id in tag_ids:
+            cur.execute("INSERT INTO carta_tags(carta_id,tag_id) VALUES(%s,%s) ON CONFLICT DO NOTHING", (carta_id, tag_id))
+
+def _resolver_caminho_criar(texto: str):
+    conn = get_db(); cur = conn.cursor()
+    cur.execute("""
+        SELECT cat.id,cat.nome,cat.usa_tiers,sub.id,sub.nome,ss.id,ss.nome
+        FROM categorias cat
+        LEFT JOIN subcategorias sub ON sub.categoria_id=cat.id
+        LEFT JOIN subsubcategorias ss ON ss.subcategoria_id=sub.id
+        WHERE cat.event_id IS NULL
+        ORDER BY cat.nome,sub.nome,ss.nome
+    """)
+    linhas = cur.fetchall(); cur.close(); conn.close()
+    texto = " ".join(texto.split())
+    candidatos = []
+    for cat_id,cat_nome,usa_tiers,sub_id,sub_nome,ss_id,ss_nome in linhas:
+        opcoes = []
+        if sub_id and ss_id:
+            opcoes.extend([
+                ((cat_nome,sub_nome,ss_nome),sub_id,ss_id),
+                ((sub_nome,ss_nome),sub_id,ss_id),
+                ((ss_nome,),sub_id,ss_id),
+            ])
+        if sub_id:
+            opcoes.extend([((cat_nome,sub_nome),sub_id,None),((sub_nome,),sub_id,None)])
+        opcoes.append(((cat_nome,),None,None))
+        ja_vistos = set()
+        for partes,sub_escolhida,ss_escolhida in opcoes:
+            sufixo = " ".join(str(parte).strip() for parte in partes if parte)
+            chave = sufixo.casefold()
+            if not sufixo or chave in ja_vistos:
+                continue
+            ja_vistos.add(chave)
+            if texto.casefold().endswith(" " + chave):
+                nome = texto[:-(len(sufixo)+1)].strip()
+                if nome:
+                    nome_sub = sub_nome if sub_escolhida else None
+                    nome_ss = ss_nome if ss_escolhida else None
+                    candidatos.append((len(sufixo),nome,cat_id,cat_nome,usa_tiers,sub_escolhida,nome_sub,ss_escolhida,nome_ss,sufixo))
+    if not candidatos:
+        return None, None
+    maior = max(item[0] for item in candidatos)
+    melhores = [item for item in candidatos if item[0] == maior]
+    locais = {(item[2],item[5],item[7]) for item in melhores}
+    if len(locais) != 1:
+        return None, "ambiguous"
+    item = melhores[0]
+    return {
+        "nome": item[1], "cat_id": item[2], "cat_nome": item[3], "usa_tiers": item[4],
+        "sub_id": item[5], "sub_nome": item[6], "subsub_id": item[7], "subsub_nome": item[8],
+    }, None
+
+async def cmd_criar_carta(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    msg = update.effective_message
+    user = update.effective_user
+    if not msg or not user:
+        return
+    if not tem_permissao(user.id, "cartas"):
+        await msg.reply_text("⛔ Você não tem permissão para cadastrar cartas no Studio.")
+        return
+    imagem = msg.reply_to_message
+    if not imagem or not (imagem.photo or imagem.animation or (imagem.document and (imagem.document.mime_type or "").startswith("image/"))):
+        await msg.reply_text("Responda à foto ou GIF da carta com <code>/criar nome categoria subcategoria tier #tag</code>.", parse_mode="HTML")
+        return
+
+    texto = " ".join(context.args or []).strip()
+    tags = []
+    for raw_tag in re.findall(r"(?<!\w)#([\w-]+)", texto, flags=re.UNICODE):
+        valor = raw_tag[:24]
+        if valor.casefold() not in {tag.casefold() for tag in tags}:
+            tags.append(valor)
+    texto = re.sub(r"(?<!\w)#[\w-]+", " ", texto, flags=re.UNICODE)
+    texto = " ".join(texto.replace("/", " ").replace(">", " ").split())
+    if len(tags) > 3:
+        await msg.reply_text("Cada nome pode ter no máximo 3 tags. Use até três etiquetas com #.")
+        return
+
+    tier = None
+    match_tier = re.search(r"(?:^|\s)(SS\+?|[1-6])\s*$", texto, flags=re.IGNORECASE)
+    if match_tier:
+        token = match_tier.group(1).upper()
+        tier = 6 if token in ("SS", "SS+") else int(token)
+        texto = texto[:match_tier.start()].strip()
+    local, erro = _resolver_caminho_criar(texto)
+    if erro == "ambiguous":
+        await msg.reply_text("Esse nome de subcategoria existe em mais de um lugar. Informe também a categoria para eu identificar o caminho.")
+        return
+    if not local:
+        await msg.reply_text(
+            "Não consegui separar o nome da carta do caminho. Use, por exemplo:\n"
+            "<code>/criar Evanora Unlimited Música K-pop 6 #tag1 #tag2</code>\n"
+            "Também pode responder à imagem com categoria + tier, ou informar só uma subcategoria/sub-subcategoria se o nome for único.",
+            parse_mode="HTML",
+        )
+        return
+    if local["usa_tiers"] and tier is None:
+        await msg.reply_text("Essa categoria usa tiers. Termine o comando com um número de <b>1 a 6</b>; o tier SS+ é <b>6</b>.", parse_mode="HTML")
+        return
+    if not local["usa_tiers"]:
+        if tier not in (None, 1):
+            await msg.reply_text("Essa categoria é unitária; use o tier 1 ou omita o tier no comando.")
+            return
+        tier = 1
+
+    conn = get_db(); cur = conn.cursor()
+    cur.execute("""
+        SELECT DISTINCT t.nome FROM cartas c
+        JOIN carta_tags ct ON ct.carta_id=c.id JOIN tags t ON t.id=ct.tag_id
+        WHERE LOWER(TRIM(c.nome))=LOWER(TRIM(%s)) ORDER BY LOWER(t.nome)
+    """, (local["nome"],))
+    tags_atuais = [row[0] for row in cur.fetchall()]
+    combinadas = tags_atuais[:]
+    for tag in tags:
+        if tag.casefold() not in {value.casefold() for value in combinadas}:
+            combinadas.append(tag)
+    if tags and len(combinadas) > 3:
+        cur.close(); conn.close()
+        await msg.reply_text(f"<b>{esc(local['nome'])}</b> já usa {len(tags_atuais)} tags. O limite é 3 por nome; retire uma tag antes de adicionar outra.", parse_mode="HTML")
+        return
+    cur.execute("""
+        SELECT id FROM cartas WHERE LOWER(TRIM(nome))=LOWER(TRIM(%s))
+          AND categoria_id=%s AND subcategoria_id IS NOT DISTINCT FROM %s
+          AND subsubcategoria_id IS NOT DISTINCT FROM %s AND event_id IS NULL
+          AND (%s = FALSE OR tier=%s)
+        LIMIT 1
+    """, (local["nome"],local["cat_id"],local["sub_id"],local["subsub_id"],local["usa_tiers"],tier))
+    duplicada = cur.fetchone()
+    cur.close(); conn.close()
+    if duplicada:
+        await msg.reply_text(f"⚠️ <b>{esc(local['nome'])}</b> já tem essa carta/tier cadastrada nessa localização (#{duplicada[0]}).", parse_mode="HTML")
+        return
+
+    if imagem.animation:
+        raw_id, media_type = imagem.animation.file_id, "animation"
+    elif imagem.photo:
+        raw_id, media_type = imagem.photo[-1].file_id, "photo"
+    else:
+        raw_id, media_type = imagem.document.file_id, "photo"
+    dados = {
+        "admin_id": user.id, "nome_carta": local["nome"], "cat_id": local["cat_id"],
+        "cat_nome": local["cat_nome"], "sub_id": local["sub_id"], "sub_nome": local["sub_nome"],
+        "subsub_id": local["subsub_id"], "subsub_nome": local["subsub_nome"], "event_id": None,
+        "raw_file_id": raw_id, "media_type": media_type, "cadastro_modo": "manual",
+        "quick_create": True, "quick_tags": tags,
+    }
+    contexto_temporario = SimpleNamespace(user_data=dados, bot=context.bot)
+    await _salvar_nova_carta(update, contexto_temporario, tier)
 
 def montar_teclado_categorias():
     conn = get_db()
@@ -943,6 +1125,7 @@ async def _salvar_nova_carta(update: Update, context: ContextTypes.DEFAULT_TYPE,
         VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id
     """, (nome_carta, cat_id, sub_id, subsub_id, tier, peso, final_file_id, media_type, raw_file_id, event_id))
     nova_id = cur.fetchone()[0]
+    _sincronizar_tags_nome(cur, nome_carta, adicionar=context.user_data.get("quick_tags", []))
     conn.commit()
     cur.close()
     conn.close()
@@ -957,8 +1140,21 @@ async def _salvar_nova_carta(update: Update, context: ContextTypes.DEFAULT_TYPE,
     else:
         linha_carta = f"🃏 <b>{nova_id}. {esc(nome_carta)}</b> • tier único"
 
-    teclado_nomes = montar_teclado_nomes(context)
     auto = context.user_data.get("cadastro_modo") == "auto" and not event_id
+    if context.user_data.get("quick_create"):
+        tags_usadas = context.user_data.get("quick_tags", [])
+        teclado_quick = InlineKeyboardMarkup([
+            [InlineKeyboardButton("➕ Cadastrar outra", callback_data="studio_go|addcarta")],
+            [InlineKeyboardButton("🛠️ Abrir Studio", callback_data="studio_menu")],
+        ])
+        texto_tags = f"\n🏷️ Tags: {esc(', '.join(tags_usadas))}" if tags_usadas else ""
+        await msg.reply_text(
+            f"✅ <b>Carta cadastrada pelo atalho!</b>\n\n{linha_carta}\n💿 <b>{cat_codigo}. {local_str}</b>{texto_tags}\n\n"
+            "As tags ficam associadas ao nome e valem para todos os tiers.",
+            reply_markup=teclado_quick, parse_mode="HTML",
+        )
+        return ConversationHandler.END
+    teclado_nomes = montar_teclado_nomes(context)
     if auto:
         livres = _tiers_livres(context, nome_carta)
         if livres:
@@ -1205,24 +1401,23 @@ async def ed_receber_id_texto(update: Update, context: ContextTypes.DEFAULT_TYPE
         d=context.user_data.get("ed_carta")
         if not d: return ED_MENU
         values=[]
-        for item in update.message.text.split(","):
+        texto_tags = update.message.text.strip()
+        if texto_tags.casefold() not in {"limpar", "remover", "nenhuma", "sem tags"}:
+            itens = texto_tags.split(",")
+        else:
+            itens = []
+        for item in itens:
             name=item.strip().lstrip("#")[:24]
             if name and name.lower() not in {v.lower() for v in values}: values.append(name)
         if len(values)>3:
             context.user_data["ed_waiting_tags"]=True
-            await update.message.reply_text("Cada carta pode ter até 3 tags. Envie no máximo três, separadas por vírgula:")
+            await update.message.reply_text("Cada nome pode ter até 3 tags. Envie no máximo três, separadas por vírgula:")
             return ED_MENU
         conn=get_db(); cur=conn.cursor()
-        cur.execute("DELETE FROM carta_tags WHERE carta_id=%s",(d["id"],))
-        for value in values:
-            cur.execute("SELECT id FROM tags WHERE LOWER(nome)=LOWER(%s)",(value,)); row=cur.fetchone()
-            if row: tid=row[0]
-            else:
-                cur.execute("INSERT INTO tags(nome) VALUES(%s) RETURNING id",(value,)); tid=cur.fetchone()[0]
-            cur.execute("INSERT INTO carta_tags(carta_id,tag_id) VALUES(%s,%s) ON CONFLICT DO NOTHING",(d["id"],tid))
+        _sincronizar_tags_nome(cur,d["nome"],adicionar=values,substituir=True)
         conn.commit(); cur.close(); conn.close()
         texto,markup=_montar_menu_edicao(d)
-        await update.message.reply_text("Tags atualizadas.\n\n"+texto,reply_markup=markup,parse_mode="HTML")
+        await update.message.reply_text("Tags atualizadas para todas as versões desse nome.\n\n"+texto,reply_markup=markup,parse_mode="HTML")
         return ED_MENU
 
     alvo_raw = update.message.text.replace("#", "").strip()
@@ -1262,7 +1457,7 @@ async def ed_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await query.answer("Escolha uma carta primeiro.",show_alert=True); return ED_MENU
         conn=get_db(); cur=conn.cursor(); cur.execute("SELECT t.nome FROM tags t JOIN carta_tags ct ON ct.tag_id=t.id WHERE ct.carta_id=%s ORDER BY t.nome",(d["id"],)); current=", ".join(x[0] for x in cur.fetchall()); cur.close(); conn.close()
         context.user_data["ed_waiting_tags"]=True
-        await query.answer(); await query.edit_message_text(f"Tags atuais: {esc(current) if current else 'nenhuma'}\nEnvie até 3 tags separadas por vírgula (até 24 caracteres cada). Envie uma mensagem vazia para remover todas:")
+        await query.answer(); await query.edit_message_text(f"Tags atuais do nome: {esc(current) if current else 'nenhuma'}\nEnvie até 3 tags separadas por vírgula (até 24 caracteres cada). A alteração vale para todos os tiers. Digite <code>limpar</code> para remover todas:", parse_mode="HTML")
         return ED_MENU
 
     if query.data == "studio_menu":

@@ -5,7 +5,81 @@ def bind_namespace(namespace):
     """Disponibiliza os helpers compartilhados do ponto de entrada."""
     globals().update({key: value for key, value in namespace.items() if not key.startswith("__")})
 
-__all__ = ["bloqueio_nao_admin", "_studio_teclado", "_mostrar_studio", "studio_ui_callback", "studio_filter_tier_cmd", "_mostrar_lista_admins", "_mostrar_permissoes_equipe", "_mostrar_banimentos", "handler_banimento_pesquisa", "handler_usuario_banido", "handler_studio_moldura_media", "cmd_studio_help", "studio_menu_callback", "cmd_set_moldura", "cmd_rem_moldura", "cmd_status_molduras", "cmd_lista_cat", "cmd_edit_cat", "cmd_edit_sub", "cmd_del_carta", "cmd_deleteall", "callback_deleteall", "cmd_moverartista", "iniciar_movimento_artista", "studio_moverartista_start", "_montar_lista_artistas_mover", "studio_moverartista_lista_callback", "studio_moverartista_buscar", "studio_moverartista_receber_nome", "studio_moverartista_cancelar", "callback_moverartista", "_salvar_movimento_artista", "cmd_dar_giros", "_teclado_dargiros", "_dar_giros_alvo", "callback_dargiros", "cmd_add_adm", "cmd_add_editor", "cmd_ver_adms", "cmd_rem_adm"]
+__all__ = ["bloqueio_nao_admin", "_studio_teclado", "_mostrar_studio", "studio_ui_callback", "studio_filter_tier_cmd", "_mostrar_lista_admins", "_mostrar_permissoes_equipe", "_mostrar_banimentos", "handler_banimento_pesquisa", "handler_usuario_banido", "handler_studio_moldura_media", "cmd_studio_help", "cmd_infoadmin", "callback_infoadmin", "studio_menu_callback", "cmd_set_moldura", "cmd_rem_moldura", "cmd_status_molduras", "cmd_lista_cat", "cmd_edit_cat", "cmd_edit_sub", "cmd_del_carta", "cmd_deleteall", "callback_deleteall", "cmd_moverartista", "iniciar_movimento_artista", "studio_moverartista_start", "_montar_lista_artistas_mover", "studio_moverartista_lista_callback", "studio_moverartista_buscar", "studio_moverartista_receber_nome", "studio_moverartista_cancelar", "callback_moverartista", "_salvar_movimento_artista", "cmd_dar_giros", "_teclado_dargiros", "_dar_giros_alvo", "callback_dargiros", "cmd_add_adm", "cmd_add_editor", "cmd_ver_adms", "cmd_rem_adm"]
+
+_INFOADMIN_PAGINAS = [
+    """🧭 <b>1/5 · Como navegar no Studio</b>
+
+Abra <code>/studio</code> e use os botões. O painel tem páginas: as setas mudam de página e cada botão abre a área escolhida. Para voltar, use os botões de retorno da própria tela; para encerrar um cadastro, use <code>/cancel</code> quando disponível.
+
+O menu respeita as permissões da equipe. Admins têm acesso conforme suas permissões; editores veem as áreas que receberam. Este guia é restrito a administradores e pode ser aberto de novo com <code>/infoadmin</code>.""",
+    """🎴 <b>2/5 · Cadastrar cartas</b>
+
+<code>/addcarta</code> abre o fluxo por botões: categoria → subcategoria → sub-subcategoria opcional → nome → imagem. Categorias unitárias pulam a escolha de tier.
+
+Para categorias com tiers, escolha <b>Cadastro automático</b> e envie as imagens em sequência; cada imagem recebe o próximo tier livre. Ou escolha <b>Escolher tier</b> para cadastrar uma versão específica. Envie <code>/cancel</code> para parar o cadastro automático.
+
+Atalho para cadastrar direto: responda à foto/GIF com <code>/criar nome categoria subcategoria [sub-subcategoria] tier #tag</code>. Exemplo: <code>/criar Evanora Unlimited Música K-pop 6 #visualnovel</code>. O tier SS+ é <b>6</b>. Pode omitir sub-subcategoria; também pode informar só a subcategoria ou sub-subcategoria se o nome identificar um único caminho.
+
+O atalho confere se o nome e o tier já existem. Tags começam com <code>#</code>, são limitadas a três por nome e valem para todos os tiers daquele nome.""",
+    """🛠️ <b>3/5 · Editar e organizar o catálogo</b>
+
+<code>/editcarta</code> abre a busca por ID ou nome; escolha a carta nos botões para editar imagem, tier, tags ou excluir.
+
+<code>/categorias</code> gerencia categorias, subcategorias e grupos por botões. Os atalhos de texto são <code>/listacat</code>, <code>/editcat ID | novo nome</code> e <code>/editsub ID | novo nome</code>. Prefira o painel de categorias para navegar e revisar antes de alterar.
+
+Use <code>/catalogo</code> para conferir as cartas cadastradas e <code>/filtrartier</code> para filtrar por tier. No Studio, <b>Mover artista/personagem</b> transfere o conjunto para outro caminho sem recadastrar as imagens.
+
+<code>/delcarta ID</code> exclui uma carta pelo ID; o editor também oferece a exclusão na tela da carta.""",
+    """🏷️ <b>4/5 · Tags e textos</b>
+
+<code>/tags</code> abre o gerenciador de tags. Pesquise o nome, marque várias pessoas/personagens pelos botões ou cole uma lista de nomes. Uma tag aplicada a um nome fica disponível em todas as versões/tier desse nome. Cada nome pode ter até três tags.
+
+Em <code>/editcarta</code>, o botão <b>Editar tags</b> substitui as tags do nome inteiro; digite <code>limpar</code> para remover todas.
+
+<code>/textos</code> edita as mensagens públicas e do Studio, inclusive textos de menus e resultados. Para emojis Premium, envie o emoji diretamente pelo Telegram; o editor salva a entidade formatada. Navegue pelas páginas e use <b>Restaurar padrão</b> quando quiser desfazer uma personalização.""",
+    """🎉 <b>5/5 · Eventos, molduras e equipe</b>
+
+O botão <b>Eventos</b> no Studio cria e configura eventos. As cartas do evento usam as categorias/subcategorias normais; para cadastrar por atalho, responda à imagem com <code>/addcarta-nomedoevento</code> usando o slug/nome do evento. A recompensa, agenda, moldura e ativação são configuradas no menu do evento.
+
+<code>/moldura 1</code> a <code>5</code> salva uma moldura PNG respondida como arquivo; <code>/molduras</code> lista as molduras; <code>/remmoldura 1</code> a <code>5</code> remove uma.
+
+<code>/darmixes</code> adiciona mixes respondendo a alguém ou usando ID/arroba/apelido. <code>/veradms</code> lista a equipe e as permissões. <code>/addadm</code>, <code>/remadm</code> e <code>/addeditor</code> gerenciam funções conforme a hierarquia de acesso. <code>/deleteall</code> apaga o inventário de todos e só pode ser executado por superadmins.""",
+]
+
+def _infoadmin_markup(page: int):
+    botoes = []
+    nav = []
+    if page:
+        nav.append(InlineKeyboardButton("⬅️ Anterior", callback_data=f"infoadmin|{page-1}"))
+    nav.append(InlineKeyboardButton(f"{page+1}/{len(_INFOADMIN_PAGINAS)}", callback_data="infoadmin|noop"))
+    if page + 1 < len(_INFOADMIN_PAGINAS):
+        nav.append(InlineKeyboardButton("Próxima ➡️", callback_data=f"infoadmin|{page+1}"))
+    botoes.append(nav)
+    botoes.append([InlineKeyboardButton("🎛️ Abrir Studio", callback_data="studio_menu")])
+    return InlineKeyboardMarkup(botoes)
+
+async def cmd_infoadmin(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    msg = update.effective_message
+    user = update.effective_user
+    if not msg or not user:
+        return
+    if not eh_admin(user.id):
+        await msg.reply_text("⛔ O guia <code>/infoadmin</code> está disponível apenas para administradores.", parse_mode="HTML")
+        return
+    await msg.reply_text(_INFOADMIN_PAGINAS[0], parse_mode="HTML", reply_markup=_infoadmin_markup(0))
+
+async def callback_infoadmin(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    if not eh_admin(query.from_user.id):
+        await query.answer("Apenas administradores podem abrir este guia.", show_alert=True)
+        return
+    if query.data.endswith("|noop"):
+        await query.answer()
+        return
+    page = max(0, min(int(query.data.split("|")[1]), len(_INFOADMIN_PAGINAS) - 1))
+    await query.answer()
+    await query.edit_message_text(_INFOADMIN_PAGINAS[page], parse_mode="HTML", reply_markup=_infoadmin_markup(page))
 
 async def bloqueio_nao_admin(update: Update) -> bool:
     return not eh_admin(update.effective_user.id)

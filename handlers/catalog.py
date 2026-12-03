@@ -637,13 +637,11 @@ def _tagadm_apply_names(tag_id: int, names: list[str], remove: bool = False):
         if remove:
             cur.execute("DELETE FROM carta_tags WHERE tag_id=%s AND carta_id=ANY(%s)",(tag_id,card_ids)); changed+=cur.rowcount
             continue
-        for cid in card_ids:
-            cur.execute("SELECT COUNT(*) FROM carta_tags WHERE carta_id=%s",(cid,)); count=cur.fetchone()[0]
-            cur.execute("SELECT 1 FROM carta_tags WHERE carta_id=%s AND tag_id=%s",(cid,tag_id)); exists=cur.fetchone()
-            if exists: continue
-            if count>=3:
-                skipped.append(name); continue
-            cur.execute("INSERT INTO carta_tags(carta_id,tag_id) VALUES(%s,%s) ON CONFLICT DO NOTHING",(cid,tag_id)); changed+=cur.rowcount
+        cur.execute("SELECT DISTINCT tag_id FROM carta_tags WHERE carta_id=ANY(%s)",(card_ids,)); name_tags={r[0] for r in cur.fetchall()}
+        if tag_id in name_tags: continue
+        if len(name_tags)>=3:
+            skipped.append(name); continue
+        cur.execute("INSERT INTO carta_tags(carta_id,tag_id) SELECT unnest(%s),%s ON CONFLICT DO NOTHING",(card_ids,tag_id)); changed+=cur.rowcount
     conn.commit(); cur.close(); conn.close()
     return changed,sorted(set(skipped),key=str.lower),missing
 
@@ -716,17 +714,17 @@ async def callback_tagadm(update: Update, context: ContextTypes.DEFAULT_TYPE):
         cur.execute("SELECT nome FROM cartas WHERE id=%s",(anchor,)); row=cur.fetchone()
         if not row:
             cur.close(); conn.close(); await q.answer("Carta não encontrada.",show_alert=True); return
-        name=row[0]; cur.execute("SELECT id FROM cartas WHERE LOWER(nome)=LOWER(%s)",(name,)); ids=[r[0] for r in cur.fetchall()]
-        cur.execute("SELECT COUNT(*) FROM carta_tags WHERE carta_id=ANY(%s) AND tag_id=%s",(ids,tag_id)); exists=cur.fetchone()[0]>0
+        name=row[0]; cur.execute("SELECT id FROM cartas WHERE LOWER(TRIM(nome))=LOWER(TRIM(%s))",(name,)); ids=[r[0] for r in cur.fetchall()]
+        cur.execute("SELECT DISTINCT tag_id FROM carta_tags WHERE carta_id=ANY(%s)",(ids,)); name_tags={r[0] for r in cur.fetchall()}
+        exists=tag_id in name_tags
         if exists:
             cur.execute("DELETE FROM carta_tags WHERE carta_id=ANY(%s) AND tag_id=%s",(ids,tag_id)); note="Tag removida desse nome."
         else:
-            changed=0; skipped=False
-            for cid in ids:
-                cur.execute("SELECT COUNT(*) FROM carta_tags WHERE carta_id=%s",(cid,)); count=cur.fetchone()[0]
-                if count>=3: skipped=True; continue
-                cur.execute("INSERT INTO carta_tags(carta_id,tag_id) VALUES(%s,%s) ON CONFLICT DO NOTHING",(cid,tag_id)); changed+=cur.rowcount
-            note=f"Tag aplicada a {changed} versão(ões)."+(" Algumas versões já atingiram o limite de 3 tags." if skipped else "")
+            if len(name_tags)>=3:
+                note="Esse nome já atingiu o limite de 3 tags. Remova uma tag antes de adicionar outra."
+            else:
+                cur.execute("INSERT INTO carta_tags(carta_id,tag_id) SELECT unnest(%s),%s ON CONFLICT DO NOTHING",(ids,tag_id)); changed=cur.rowcount
+                note=f"Tag aplicada a {changed} versão(ões) do nome."
         conn.commit(); cur.close(); conn.close(); await q.answer(note,show_alert=True); await _tagadm_cards(q,tag_id,page,context.user_data.get(f"tagadm_search:{tag_id}"),answer_query=False); return
 
 async def _handler_texto_tagadm(update: Update, context: ContextTypes.DEFAULT_TYPE):
