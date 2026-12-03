@@ -21,7 +21,7 @@ Para categorias com tiers, escolha <b>Cadastro automático</b> e envie as imagen
 
 Atalho para cadastrar direto: responda à foto/GIF com <code>/criar nome categoria subcategoria [sub-subcategoria] tier #tag</code>. Exemplo: <code>/criar Evanora Unlimited Música K-pop 6 #visualnovel</code>. O tier SS+ é <b>6</b>. Pode omitir sub-subcategoria; também pode informar só a subcategoria ou sub-subcategoria se o nome identificar um único caminho.
 
-O atalho confere se o nome e o tier já existem. Tags começam com <code>#</code>, são limitadas a três por nome e valem para todos os tiers daquele nome.""",
+Se o nome já existir no catálogo e estiver em um único caminho, você pode omitir categoria/subcategoria: o bot reaproveita a localização e a grafia cadastrada. Para nomes novos, informe o caminho completo; a grafia digitada será salva como enviada. O atalho confere se o tier já existe. Tags começam com <code>#</code>, são limitadas a três por nome e valem para todos os tiers daquele nome.""",
     """🛠️ <b>3/5 · Editar e organizar o catálogo</b>
 
 <code>/editcarta</code> abre a busca por ID ou nome; escolha a carta nos botões para editar imagem, tier, tags ou excluir.

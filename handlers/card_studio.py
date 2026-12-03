@@ -1,5 +1,6 @@
 """Handlers desta área. Serviços comuns são ligados por bot.py no startup."""
 from __future__ import annotations
+import logging
 from types import SimpleNamespace
 
 def bind_namespace(namespace):
@@ -93,7 +94,33 @@ def _resolver_caminho_criar(texto: str):
         "sub_id": item[5], "sub_nome": item[6], "subsub_id": item[7], "subsub_nome": item[8],
     }, None
 
-async def cmd_criar_carta(update: Update, context: ContextTypes.DEFAULT_TYPE):
+def _localizar_nome_existente_criar(nome: str):
+    conn=get_db(); cur=conn.cursor()
+    cur.execute("""
+        SELECT c.nome,c.categoria_id,cat.nome,cat.usa_tiers,
+               c.subcategoria_id,sub.nome,c.subsubcategoria_id,ss.nome
+        FROM cartas c
+        JOIN categorias cat ON cat.id=c.categoria_id
+        LEFT JOIN subcategorias sub ON sub.id=c.subcategoria_id
+        LEFT JOIN subsubcategorias ss ON ss.id=c.subsubcategoria_id
+        WHERE LOWER(TRIM(c.nome))=LOWER(TRIM(%s)) AND c.event_id IS NULL
+        ORDER BY c.id ASC
+    """,(nome,))
+    rows=cur.fetchall(); cur.close(); conn.close()
+    locais={}
+    for nome_oficial,cat_id,cat_nome,usa_tiers,sub_id,sub_nome,ss_id,ss_nome in rows:
+        chave=(cat_id,sub_id,ss_id)
+        locais.setdefault(chave,{
+            "nome":nome_oficial,"cat_id":cat_id,"cat_nome":cat_nome,"usa_tiers":usa_tiers,
+            "sub_id":sub_id,"sub_nome":sub_nome,"subsub_id":ss_id,"subsub_nome":ss_nome,
+        })
+    if not locais:
+        return None,None
+    if len(locais)>1:
+        return None,"ambiguous"
+    return next(iter(locais.values())),None
+
+async def _cmd_criar_carta(update: Update, context: ContextTypes.DEFAULT_TYPE):
     msg = update.effective_message
     user = update.effective_user
     if not msg or not user:
@@ -128,14 +155,23 @@ async def cmd_criar_carta(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if erro == "ambiguous":
         await msg.reply_text("Esse nome de subcategoria existe em mais de um lugar. Informe também a categoria para eu identificar o caminho.")
         return
+    if not local and erro is None:
+        local, erro = _localizar_nome_existente_criar(texto)
+        if erro == "ambiguous":
+            await msg.reply_text("Esse nome existe em mais de uma categoria/subcategoria. Informe o caminho completo no comando para escolher onde cadastrar.")
+            return
     if not local:
         await msg.reply_text(
-            "Não consegui separar o nome da carta do caminho. Use, por exemplo:\n"
-            "<code>/criar Evanora Unlimited Música K-pop 6 #tag1 #tag2</code>\n"
-            "Também pode responder à imagem com categoria + tier, ou informar só uma subcategoria/sub-subcategoria se o nome for único.",
+            "Não encontrei esse nome no catálogo para deduzir a categoria. Para um nome novo, informe também a categoria e a subcategoria. Exemplo:\n"
+            "<code>/criar Angel EDM Música Duos 1 #Duos #Ug #FrostChildren</code>\n"
+            "Também pode informar só a subcategoria/sub-subcategoria quando ela identificar um único caminho.",
             parse_mode="HTML",
         )
         return
+    # Reaproveita a grafia oficial cadastrada; nomes novos mantêm exatamente o texto digitado.
+    oficial, _ = _localizar_nome_existente_criar(local["nome"])
+    if oficial:
+        local["nome"] = oficial["nome"]
     if local["usa_tiers"] and tier is None:
         await msg.reply_text("Essa categoria usa tiers. Termine o comando com um número de <b>1 a 6</b>; o tier SS+ é <b>6</b>.", parse_mode="HTML")
         return
@@ -188,6 +224,15 @@ async def cmd_criar_carta(update: Update, context: ContextTypes.DEFAULT_TYPE):
     }
     contexto_temporario = SimpleNamespace(user_data=dados, bot=context.bot)
     await _salvar_nova_carta(update, contexto_temporario, tier)
+
+async def cmd_criar_carta(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    try:
+        await _cmd_criar_carta(update, context)
+    except Exception:
+        logging.exception("Falha no comando /criar")
+        msg=update.effective_message
+        if msg:
+            await msg.reply_text("⚠️ Não consegui concluir o cadastro por causa de uma falha interna. Confira o catálogo antes de reenviar para evitar duplicar a carta.")
 
 def montar_teclado_categorias():
     conn = get_db()
