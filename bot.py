@@ -134,9 +134,22 @@ TEXTOS_PADRAO = {
         "🎴 <b>Cartas e coleção</b>\n\n"
         "Use /colecao para ver suas cartas e quantas cópias possui. /carta permite consultar uma carta pelo nome ou ID; /tag e /col ajudam a explorar cartas agrupadas por tags.\n\n"
         "Na /colecao: ✴️ indica que você possui uma carta SS+ daquele conjunto; ❇️ indica que obteve todas as cartas cadastradas; 🛜 indica coleção unitária/de evento ou ainda incompleta. A legenda também aparece no álbum.\n\n"
-        "🪟 <b>Vitrine · seu cativeiro</b>: use /vitrine para ver automaticamente as cartas acumuladas. Ao atingir o corte, você recebe EccoCoins uma única vez por carta. Se vender ou transferir cópias e ficar abaixo do corte, a carta sai da lista; a recompensa não se repete. Cartas de evento ficam fora dos cortes por tier.\n"
-        "Cortes e recompensa: Tier 1 — 50 cópias / 5 EccoCoins; Tier 2 — 40 / 10; Tier 3 — 35 / 15; Tier 4 — 30 / 25; Tier 5 — 10 / 50; SS+ — 1 / 100.\n\n"
         "Sua wishlist ajuda a acompanhar as cartas que está procurando."
+    ),
+    "info_vitrine_intro": (
+        "🪟 <b>Vitrine · marcos da sua coleção</b>\n"
+        "A Vitrine acompanha quantas cópias você tem de cada versão de uma carta.\n"
+        "Ao alcançar um marco pela primeira vez, você recebe mixes bônus. Use /vitrine para ver seu progresso."
+    ),
+    "info_vitrine": (
+        "💡 <b>Exemplo com aespa:</b> 50 cópias da Karina Tier 1 rendem 5 mixes. "
+        "Se você também juntar 40 cópias da Karina Tier 2, ganha mais 7 mixes: é outra versão, com seu próprio marco.\n\n"
+        "<blockquote expandable>📌 <b>Informações adicionais</b>\n"
+        "• Cada versão da carta dá seu prêmio uma única vez. Tier 1 e Tier 2 da Karina contam separadamente.\n"
+        "• Os mixes bônus acumulam e não expiram. Se sua quantidade cair abaixo do marco, a carta sai da Vitrine, mas o prêmio não pode ser resgatado outra vez.\n"
+        "• SS+ dá 50 mixes na primeira obtenção direta por mix. Trocas e doações não ativam esse bônus.\n"
+        "• Cartas de evento não entram nos marcos por tier. Categorias sem tiers seguem a regra do Tier 1.\n"
+        "• Cada mix comprado na Loja custa 60 EccoCoins.</blockquote>"
     ),
     "info_comunidade": (
         "🫧 <b>Seu perfil e a comunidade</b>\n\n"
@@ -290,6 +303,8 @@ TEXTOS_META = {
     "info_inicio": {"titulo": "📘 /info · Boas-vindas", "vars": "(sem variáveis obrigatórias)"},
     "info_giros": {"titulo": "🎲 /info · Mixes", "vars": "(sem variáveis obrigatórias)"},
     "info_cartas": {"titulo": "🎴 /info · Cartas", "vars": "(sem variáveis obrigatórias)"},
+    "info_vitrine_intro": {"titulo": "🪟 /info · Vitrine · Introdução", "vars": "(sem variáveis obrigatórias)"},
+    "info_vitrine": {"titulo": "🪟 /info · Vitrine · Exemplo e regras", "vars": "(sem variáveis obrigatórias)"},
     "info_comunidade": {"titulo": "🫧 /info · Comunidade", "vars": "(sem variáveis obrigatórias)"},
     "info_loja_eventos": {"titulo": "💠 /info · Loja e eventos", "vars": "(sem variáveis obrigatórias)"},
     "cadastro_apelido_prompt": {"titulo": "✨ Cadastro de apelido · Instrução", "vars": "(sem variáveis obrigatórias)"},

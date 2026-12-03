@@ -193,34 +193,68 @@ async def callback_comandos(update: Update, context: ContextTypes.DEFAULT_TYPE):
     page = int(q.data.split("|")[1])
     content, markup = _pagina_comandos(page)
     await q.edit_message_text(content, parse_mode="HTML", reply_markup=markup)
-INFO_CHAVES = ("info_inicio", "info_giros", "info_cartas", "info_comunidade", "info_loja_eventos")
+INFO_CHAVES = ("info_inicio", "info_giros", "info_cartas", "info_vitrine", "info_comunidade", "info_loja_eventos")
 
-def _info_pagina(page: int) -> tuple[str, InlineKeyboardMarkup | None]:
-    page = max(0, min(page, len(INFO_CHAVES) - 1))
-    content = obter_texto_publico(INFO_CHAVES[page])
-    if INFO_CHAVES[page] == "info_cartas" and "vitrine · seu cativeiro" not in content.lower():
-        content += (
-            "\n\n🪟 <b>Vitrine · seu cativeiro</b>\n"
-            "Use /vitrine para ver automaticamente as cartas acumuladas. Se a quantidade cair abaixo do corte, a carta sai da lista; a recompensa em EccoCoins é paga uma vez por carta.\n"
-            "Cortes: Tier 1 50/+5; Tier 2 40/+10; Tier 3 35/+15; Tier 4 30/+25; Tier 5 10/+50; SS+ 1/+100. "
-            "Categorias sem tiers usam o corte do Tier 1; cartas de evento ficam fora dos cortes."
-        )
-    content += f"\n\n🧭 Guia {page + 1}/{len(INFO_CHAVES)}"
+INFO_PAGINA_VITRINE = INFO_CHAVES.index("info_vitrine")
+
+def _info_markup(page: int) -> InlineKeyboardMarkup:
     nav = []
     if page:
         nav.append(InlineKeyboardButton("⬅️ Anterior", callback_data=f"info|{page - 1}"))
     nav.append(InlineKeyboardButton(f"{page + 1}/{len(INFO_CHAVES)}", callback_data="info|noop"))
     if page + 1 < len(INFO_CHAVES):
         nav.append(InlineKeyboardButton("Próxima ➡️", callback_data=f"info|{page + 1}"))
-    return content, InlineKeyboardMarkup([nav])
+    return InlineKeyboardMarkup([nav])
+
+def _info_pagina(page: int) -> tuple[str, InlineKeyboardMarkup | None]:
+    page = max(0, min(page, len(INFO_CHAVES) - 1))
+    content = obter_texto_publico(INFO_CHAVES[page])
+    if INFO_CHAVES[page] == "info_cartas":
+        # Remove a versão antiga, que dizia que a Vitrine pagava EccoCoins.
+        content = re.sub(
+            r"\n*🪟\s*<b>Vitrine\s*·\s*seu cativeiro</b>.*?(?=\n\s*Sua wishlist|$)",
+            "",
+            content,
+            flags=re.IGNORECASE | re.DOTALL,
+        ).strip()
+    content += f"\n\n🧭 Guia {page + 1}/{len(INFO_CHAVES)}"
+    return content, _info_markup(page)
+
+async def _enviar_info_pagina(bot, chat_id: int, page: int, reply_to_message_id: int | None = None):
+    content, markup = _info_pagina(page)
+    if page == INFO_PAGINA_VITRINE:
+        intro = obter_texto_publico("info_vitrine_intro")
+        if reply_to_message_id:
+            await bot.send_message(chat_id=chat_id, text=intro, parse_mode="HTML", reply_to_message_id=reply_to_message_id)
+        else:
+            await bot.send_message(chat_id=chat_id, text=intro, parse_mode="HTML")
+        caminho_imagem = os.path.join(os.path.dirname(os.path.dirname(__file__)), "assets", "vitrine.png")
+        with open(caminho_imagem, "rb") as imagem:
+            await bot.send_photo(
+                chat_id=chat_id,
+                photo=imagem,
+                caption=content,
+                parse_mode="HTML",
+                reply_markup=markup,
+            )
+        return
+
+    if reply_to_message_id:
+        await bot.send_message(chat_id=chat_id, text=content, parse_mode="HTML", reply_markup=markup, reply_to_message_id=reply_to_message_id)
+    else:
+        await bot.send_message(chat_id=chat_id, text=content, parse_mode="HTML", reply_markup=markup)
 
 async def cmd_info(update: Update, context: ContextTypes.DEFAULT_TYPE):
     msg = update.effective_message
     if not msg:
         return
     page = int(context.args[0]) - 1 if context.args and context.args[0].isdigit() else 0
-    content, markup = _info_pagina(page)
-    await msg.reply_text(content, parse_mode="HTML", reply_markup=markup)
+    page = max(0, min(page, len(INFO_CHAVES) - 1))
+    if page == INFO_PAGINA_VITRINE:
+        await _enviar_info_pagina(context.bot, msg.chat_id, page, msg.message_id)
+    else:
+        content, markup = _info_pagina(page)
+        await msg.reply_text(content, parse_mode="HTML", reply_markup=markup)
 
 async def callback_info(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
@@ -233,8 +267,24 @@ async def callback_info(update: Update, context: ContextTypes.DEFAULT_TYPE):
         page = int(query.data.split("|", 1)[1])
     except (ValueError, IndexError):
         return
-    content, markup = _info_pagina(page)
-    await query.edit_message_text(content, parse_mode="HTML", reply_markup=markup)
+    page = max(0, min(page, len(INFO_CHAVES) - 1))
+    if page == INFO_PAGINA_VITRINE:
+        # Foto e texto são mensagens diferentes no Telegram; troque a mensagem
+        # atual pela página ilustrada para manter a navegação sem erro de edição.
+        try:
+            await query.message.delete()
+        except Exception:
+            pass
+        await _enviar_info_pagina(context.bot, query.message.chat_id, page)
+    elif query.message.photo:
+        try:
+            await query.message.delete()
+        except Exception:
+            pass
+        await _enviar_info_pagina(context.bot, query.message.chat_id, page)
+    else:
+        content, markup = _info_pagina(page)
+        await query.edit_message_text(content, parse_mode="HTML", reply_markup=markup)
 
 async def _solicitar_apelido(msg, context: ContextTypes.DEFAULT_TYPE, texto: str | None = None):
     context.user_data["cadastro_apelido_estado"] = "digitando"
