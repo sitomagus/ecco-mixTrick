@@ -3,6 +3,8 @@
 Ao concluir mudanças funcionais neste repositório, preparar as notas em `updates.json` antes do commit e fazer commit e push, conforme preferência do proprietário.
 
 - O modelo aprovado usa páginas curtas por assunto, em português, emojis da temática Ecco-Mix, títulos em negrito, citações HTML do Telegram e exemplos de comandos. Cerca de 400–750 caracteres por página. A navegação é adicionada pelo bot.
+- Toda página de aviso deve começar com **Atualização do dia · DD/MM/AAAA**. Registrar a data editorial em `date` (AAAA-MM-DD), usando o dia de São Paulo; o bot acrescenta o cabeçalho automaticamente.
+- Agrupar páginas por assuntos relacionados, com subtítulos e exemplos curtos. Ao refazer um aviso, criar novo ID e indicar os IDs substituídos em `supersedes`, para não duplicar o conteúdo no histórico. O novo envio substitui as mensagens anteriores rastreadas.
 - Explicar adições, melhorias e correções com efeito para usuários, admins e editores. Não publicar segredos, IDs privados ou detalhes internos sem utilidade para a equipe.
 - Acrescentar uma entrada em `releases` com `id` curto e único, `notify: true` e `pages`. Preservar entradas antigas para os botões de avisos já enviados continuarem funcionando.
 - Nunca alterar o ID de uma atualização já publicada nem reutilizá-lo em outra mudança. A última entrada representa a atualização atual.

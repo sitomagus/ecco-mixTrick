@@ -10,7 +10,8 @@
         "🗑️ <b>Excluir um nome completo</b>\n\nO Studio e o editor da carta ganharam um botão para excluir um nome com todas as suas versões.\n\nTambém disponível por comando:\n\n<code>/delnome Nome completo</code>\n\n<blockquote>Antes de excluir, o bot mostra as versões, as cópias e os inventários afetados.\nA exclusão exige confirmação e inclui cartas de evento.</blockquote>\n\n⚠️ Essa ação remove as cartas e os dados associados a elas. Não pode ser desfeita pelo bot.",
         "🪟 <b>Recompensas da Vitrine</b>\n\nOs marcos agora concedem <b>mixes bônus</b>:\n\n<blockquote>🩵 Tier 1: 50 cópias → <b>5 mixes</b>\n🩷 Tier 2: 40 cópias → <b>7 mixes</b>\n💚 Tier 3: 35 cópias → <b>9 mixes</b>\n🧡 Tier 4: 30 cópias → <b>12 mixes</b>\n❤️ Tier 5: 10 cópias → <b>15 mixes</b>\n🟪 SS+: primeira obtenção por mix → <b>50 mixes</b></blockquote>\n\nCada versão premia uma vez por jogador. Trocas e doações não ativam o bônus do SS+; cartas de evento ficam fora dos marcos.",
         "🔧 <b>Coleções e guias</b>\n\nCorrigimos os filtros dos álbuns:\n\n<blockquote>/colecao nome — categoria, subcategoria ou sub-subcategoria.\n/col nome ou /col #nome — exclusivamente tags.</blockquote>\n\nOs títulos agora distinguem <b>Coleção Project Sekai</b> de <b>Tag #duo</b>, e a paginação mantém o filtro escolhido. A busca também reconhece <b>aespa</b> e <b>æspa</b>.\n\n📖 O /info recebeu explicações revisadas. O /infoadmin inclui as novas funções de tags e exclusão de nomes."
-      ]
+      ],
+      "date": "2026-12-04"
     },
     {
       "id": "2026-12-04-tiers-refazer",
@@ -21,7 +22,8 @@
         "📋 <b>Tier 1 pendente? Cadastre na hora</b>\n\nSe algum nome não tiver Tier 1, o bot lista as pendências e bloqueia a conversão.\n\nToque em <b>Cadastrar pendentes agora</b>: o bot pede uma imagem por vez e passa automaticamente ao próximo nome.\n\n<blockquote>Cada pedido mostra o nome, caminho, Tier 1 e seu emoji configurado.\nNenhuma versão é apagada durante esse cadastro.</blockquote>\n\nCom a lista resolvida, o bot retoma a explicação e pede uma nova confirmação, mostrando quantas cartas serão mantidas e excluídas.",
         "↩️ <b>Refazer foto sem sair do cadastro</b>\n\nUse <code>/refazerfoto</code> ou <b>Refazer foto anterior</b> para substituir a última imagem que você cadastrou ou alterou.\n\n<blockquote>Se o bot já pediu o Tier 2, ele volta à imagem do Tier 1.\nDepois da substituição, retoma o pedido do Tier 2.\nO ID e as cópias da carta são mantidos.</blockquote>\n\nCada editor tem sua própria última carta. Digite <code>/cancelar</code> para manter a foto anterior e retomar de onde parou.",
         "📬 <b>Avisos da equipe organizados</b>\n\nAs mudanças mais recentes aparecem primeiro. As páginas seguintes reúnem os avisos anteriores, incluindo o resumo de 02–04/12.\n\n<blockquote>Ao entregar um novo aviso, o bot tenta remover o aviso anterior enviado por ele.\nReiniciar o bot não repete a mesma atualização.</blockquote>\n\nUse <code>/atualizacoes</code> no privado para consultar o conjunto de novidades. O /infoadmin também foi atualizado com as novas regras."
-      ]
+      ],
+      "date": "2026-12-04"
     },
     {
       "id": "2026-12-04-console-contas",
@@ -29,7 +31,8 @@
       "pages": [
         "🖥️ <b>Guia e console da equipe</b>\n\nO /infoadmin foi dividido em páginas curtas por assunto, com exemplos. /admininfo abre o mesmo guia; /console lista os atalhos administrativos em páginas.\n\n<blockquote>Comandos e botões administrativos ficam silenciosos para usuários comuns, antes de qualquer pedido de canal ou cadastro.</blockquote>",
         "🧹 <b>Excluir conta de teste</b>\n\nSuperadmins podem buscar uma conta por apelido, @ ou ID no Studio e revisar a exclusão.\n\n<blockquote>Remove os dados pessoais e de jogo e libera o apelido. Contas com cargo ativo são protegidas. Cartas, categorias, textos e outras contribuições cadastradas pela pessoa permanecem.</blockquote>\n\nA confirmação revalida o cargo antes de apagar. Esta atualização não dispara aviso para a equipe."
-      ]
+      ],
+      "date": "2026-12-04"
     },
     {
       "id": "2026-12-04-cartas-tags-menu",
@@ -41,6 +44,23 @@
         "🔎 <b>Buscar uma versão específica</b>\n\nUse o nome com tier ao consultar uma carta:\n\n<code>/carta Kagamine Len T2</code>\n\nTambém aceita <code>tier 2</code>, <code>SS+</code> e <code>T6</code>.\n\n<blockquote>Uma correspondência abre diretamente a carta.\nMais de uma mostra botões para escolher.\nSe o tier não existir, oferece as versões disponíveis.</blockquote>\n\nO ID continua funcionando como antes. Os botões de resultado também mostram a identificação de tier para facilitar a escolha.",
         "🎨 <b>Emojis padrão</b>\n\n/setaremoji reúne os principais símbolos do bot e os seis tiers. Também está disponível no editor de mensagens.\n\nEscolha o símbolo e envie um emoji comum ou Premium.\n\n<blockquote>Mensagens vinculadas acompanham o padrão.\nEditar manualmente um emoji dentro de um texto altera só aquele texto.</blockquote>\n\nA versão básica mantém emojis comuns. Para os tiers, a reserva é 🩵 🩷 💚 🧡 ❤️ 🟪, evitando que todas as versões apareçam com o mesmo bonequinho.",
         "🌐 <b>Início e comandos públicos</b>\n\n/start e /ajuda ganharam uma apresentação mais curta, com jogador, mixes disponíveis e os caminhos principais.\n\n/comandos foi organizado por assunto, começando pelas ações mais usadas: mixes e coleção, wishlist e transferências, progresso e tags, perfil e casal, loja e ajuda.\n\n<blockquote>Aliases não aparecem repetidos.\n/natalpresente e /pular saíram da lista geral; eventos continuam em /eventos.</blockquote>\n\n/info também explica o botão de água-viva que adiciona à wishlist."
+      ],
+      "date": "2026-12-04"
+    },
+    {
+      "id": "2026-12-04-aviso-dia-v2",
+      "date": "2026-12-04",
+      "notify": true,
+      "supersedes": [
+        "2026-12-04-cartas-tags-menu"
+      ],
+      "pages": [
+        "🎴 <b>01 · Cadastro e edição de cartas</b>\n\nO editor mostra a <b>foto ou GIF atual</b> junto aos dados e botões. A navegação de retorno também funciona com a mídia.\n\n<blockquote>🎨 Cada versão aparece com a cor e o tier.\n↩️ /refazerfoto corrige a última imagem sem repetir o cadastro.</blockquote>\n\nDurante o cadastro, o bot indica nome, próximo tier e tags padrão. A equipe pode continuar enviando as imagens em sequência ou escolher uma versão específica.",
+        "🏷️ <b>02 · Tags durante o cadastro</b>\n\nSepare as tags compartilhadas das exclusivas na legenda da foto:\n\n<code>#VirtualSinger + #LeoNeed</code>\n\n<blockquote><b>Antes do +:</b> padrão do nome.\n<b>Depois do +:</b> só aquela carta.\nPadrão já cadastrado? Envie <code>+ #LeoNeed</code>.</blockquote>\n\nA próxima foto sem legenda recebe apenas o padrão; o adicional não passa para o próximo tier. Essa sintaxe também funciona no /criar. O limite é de <b>3 tags efetivas por carta</b>.",
+        "📋 <b>03 · Tags por nome ou por carta</b>\n\n<b>Vários nomes:</b> altera o padrão compartilhado.\n<code>/tags adicionar Zhongli, Xiao #Liyue</code>\n\n<b>IDs específicos:</b> altera só essas versões.\n<code>/tags adicionar 699, 700 #LeoNeed</code>\n\n<blockquote><b>adicionar</b> acrescenta · <b>remover</b> retira.\n<b>definir</b> substitui a lista.\n<b>restaurar</b>, por IDs, limpa as exceções e volta ao padrão.</blockquote>\n\nAdicionais e exclusões por ID são preservados ao mudar o padrão. As listas próprias antigas continuam independentes.",
+        "🔎 <b>04 · Busca com tier</b>\n\nAgora você pode escolher a versão no próprio comando:\n\n<code>/carta Kagamine Len T2</code>\n\nTambém aceita <code>tier 2</code>, <code>SS+</code> e <code>T6</code>.\n\n<blockquote>🎴 Um resultado: abre a carta diretamente.\n📋 Vários resultados: oferece botões para escolher.\n🔍 Tier ausente: mostra as versões disponíveis.</blockquote>\n\nA consulta por ID continua disponível. Os resultados também indicam o tier para facilitar a identificação.",
+        "🎨 <b>05 · Emojis padrão</b>\n\nUse /setaremoji ou abra <b>Emojis padrão</b> no editor de mensagens. Escolha o símbolo e envie um emoji comum ou Premium.\n\n<blockquote>🔗 Mensagens vinculadas acompanham o padrão.\n✏️ Trocar manualmente um emoji num texto altera só aquele texto.</blockquote>\n\nO painel reúne mixes, EccoCoins, coleção, wishlist, Vitrine, perfil, tags, curtida e tiers. Os botões usam os ícones Premium configurados e têm reserva colorida: 🩵 🩷 💚 🧡 ❤️ 🟪.",
+        "🌐 <b>06 · Início e comandos públicos</b>\n\n/start e /ajuda ficaram mais curtos, com jogador, mixes disponíveis e os caminhos principais.\n\n/comandos tem páginas por assunto, começando por mixes e coleção; depois wishlist e transferências, progresso e tags, perfil e casal, loja e ajuda.\n\n<blockquote>✅ Sem aliases repetidos.\n🎄 /natalpresente e /pular saíram da lista geral; os eventos continuam em /eventos.</blockquote>\n\n/info também explica que tocar na água-viva da carta adiciona à wishlist."
       ]
     }
   ]

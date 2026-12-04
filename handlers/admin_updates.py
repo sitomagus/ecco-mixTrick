@@ -3,6 +3,7 @@ import json
 import logging
 import os
 from pathlib import Path
+from datetime import date as _date
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.error import Forbidden, RetryAfter
@@ -23,17 +24,34 @@ def _releases():
         if not rid or len(rid.encode()) > 38 or "|" in rid or rid in seen:
             raise ValueError("ID de atualização inválido ou duplicado")
         seen.add(rid)
+        _release_date(release)
+        if any(old not in seen or old == rid for old in release.get('supersedes', [])):
+            raise ValueError('A revisão só pode substituir atualizações anteriores')
         if not release["pages"] or any(not isinstance(p, str) or not p.strip() or len(p) > 3000 for p in release["pages"]):
             raise ValueError("Atualização precisa de páginas curtas não vazias")
     return releases
 
 
+def _release_date(release):
+    """Usa a data editorial, nunca o fuso ou a data do servidor no momento da leitura."""
+    return _date.fromisoformat(release.get('date') or release['id'][:10])
+
+
+def _history(releases):
+    superseded={old for release in releases for old in release.get('supersedes', [])}
+    return [(release,body) for release in reversed(releases)
+            if release['id'] not in superseded for body in release['pages']]
+
+
 def _page(release, page):
     releases = _releases()
     index = next(i for i,r in enumerate(releases) if r['id']==release['id'])
-    history = [p for r in reversed(releases[:index+1]) for p in r['pages']]
+    history = _history(releases[:index+1])
     total = len(history)
     page = max(0, min(page, total - 1))
+    owner,body=history[page]
+    date_label=_release_date(owner).strftime('%d/%m/%Y')
+    heading=f'🫧 <b>Atualização do dia · {date_label}</b>'
     prefix = f"adminnews|{release['id']}"
     buttons = []
     if page:
@@ -41,7 +59,7 @@ def _page(release, page):
     buttons.append(InlineKeyboardButton(f"{page+1}/{total}", callback_data="adminnews|noop"))
     if page + 1 < total:
         buttons.append(InlineKeyboardButton("Próxima ➡️", callback_data=f"{prefix}|{page+1}"))
-    return history[page] + f"\n\n🧭 {page+1}/{total}", InlineKeyboardMarkup([buttons])
+    return heading+'\n\n'+body+f"\n\n🧭 {page+1}/{total}", InlineKeyboardMarkup([buttons])
 
 
 def _can_read(user_id):
@@ -80,7 +98,7 @@ async def _store_and_remove(bot, user_id, release, message_id):
             PRIMARY KEY(release_id,user_id))""")
         cur.execute('ALTER TABLE admin_update_deliveries ADD COLUMN IF NOT EXISTS message_id BIGINT')
         cur.execute('SELECT message_id FROM admin_update_deliveries WHERE user_id=%s AND message_id IS NOT NULL AND message_id<>%s',(user_id,message_id))
-        previous=[r[0] for r in cur.fetchall()]
+        previous=sorted({r[0] for r in cur.fetchall()})
         # Inclui consultas manuais em /atualizacoes no controle de substituição.
         cur.execute("""INSERT INTO admin_update_deliveries(release_id,user_id,commit_id,status,message_id)
             VALUES(%s,%s,%s,'sent',%s) ON CONFLICT(release_id,user_id)
