@@ -59,7 +59,7 @@ def _page(release, page):
     buttons.append(InlineKeyboardButton(f"{page+1}/{total}", callback_data="adminnews|noop"))
     if page + 1 < total:
         buttons.append(InlineKeyboardButton("Próxima ➡️", callback_data=f"{prefix}|{page+1}"))
-    return heading+'\n\n'+body+f"\n\n🧭 {page+1}/{total}", InlineKeyboardMarkup([buttons])
+    return heading+'\n📖 Guia da equipe: /admininfo\n\n'+body+f"\n\n🧭 {page+1}/{total}", InlineKeyboardMarkup([buttons])
 
 
 def _can_read(user_id):

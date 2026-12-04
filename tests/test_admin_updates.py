@@ -22,7 +22,7 @@ class UpdateTests(unittest.TestCase):
         with patch.object(notices,'_releases',return_value=releases):
             for i,day in enumerate(('04/12/2026','04/12/2026','03/12/2026')):
                 text,_=notices._page(releases[-1],i)
-                self.assertTrue(text.startswith(f'🫧 <b>Atualização do dia · {day}</b>'))
+                self.assertTrue(text.startswith(f'🫧 <b>Atualização do dia · {day}</b>\n📖 Guia da equipe: /admininfo\n\n'))
 
     def test_revision_replaces_old_content_without_breaking_old_callbacks(self):
         releases=[{'id':'2026-12-03-a','pages':['Histórico']},
@@ -40,14 +40,15 @@ class UpdateTests(unittest.TestCase):
     def test_actual_release_is_dated_short_and_has_new_id(self):
         releases=notices._releases();release=releases[-1]
         self.assertEqual(release['date'],'2026-12-04')
-        self.assertEqual(release['supersedes'],['2026-12-04-cartas-tags-menu'])
+        self.assertEqual(release['supersedes'],['2026-12-04-aviso-dia-v2'])
         self.assertEqual(len(release['pages']),6)
         for i in range(6):
             text,_=notices._page(release,i)
             self.assertIn('Atualização do dia · 04/12/2026',text)
+            self.assertIn('📖 Guia da equipe: /admininfo',text)
             self.assertLessEqual(len(text),750)
 
-    def test_new_message_recorded_before_old_messages_deleted(self):
+    def test_new_same_day_notice_recorded_before_previous_messages_deleted(self):
         events=[]
         class Cursor:
             def execute(self,sql,params=()):events.append(('sql',sql,params))
