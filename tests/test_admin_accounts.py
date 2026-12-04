@@ -117,7 +117,7 @@ class AccessTests(unittest.TestCase):
         from telegram.ext import CommandHandler
         for handler in collector.handlers:
             if isinstance(handler,CommandHandler):registered.update(handler.commands)
-        public.update('semanal lojasemanal mercado mbuscar anunciar mtrocar novidades'.split())
+        public.update('semanal lojasemanal sintoniza oferecer minhasofertas novidades'.split())
         self.assertEqual(registered-public, set(access.ADMIN_COMMANDS))
         all_text = ''.join(access._console_page(i)[0] for i in range((len(access.ADMIN_COMMANDS)+4)//4))
         self.assertTrue(all('/'+command in all_text for command in access.ADMIN_COMMANDS))

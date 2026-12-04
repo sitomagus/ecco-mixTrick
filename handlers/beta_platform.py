@@ -64,14 +64,15 @@ async def auxiliary_text(update,ctx):
 def register(app,namespace):
     configure_common(namespace)
     commands={'semanal':weekly.command,'lojasemanal':weekly.command,'trocar':trade,
-      'mercado':beta_market.market,'mbuscar':beta_market.market,'anunciar':beta_market.market,'mtrocar':beta_market.market_trade,
+      'sintoniza':beta_market.market,'oferecer':beta_market.market,'minhasofertas':beta_market.market,
       'conferir':studio_check.command,'liberar':studio_check.release_names,'beta':studio_check.report,'publicar':public_updates.command,
       'novidades':public_updates.public_command,'vipbeta':vip}
     for command,fn in commands.items():app.add_handler(CommandHandler(command,safe(fn)))
-    for pattern,fn in [(r'^weekly',weekly.callback),(r'^btrade\|',beta_market.callback_trade),
+    for pattern,fn in [(r'^sint\|',beta_market.sintoniza_callback),(r'^weekly',weekly.callback),(r'^btrade\|',beta_market.callback_trade),
       (r'^betastudio\|',tools_menu),(r'^newsreview\|',public_updates.command),
       (r'^check\|',studio_check.callback),(r'^releasenames\|',studio_check.release_callback),(r'^news(?:edit|post)\|',public_updates.callback)]:
         app.add_handler(CallbackQueryHandler(safe(fn),pattern=pattern))
     app.add_handler(MessageHandler(filters.TEXT,public_updates.edit_text),group=-6)
     app.add_handler(MessageHandler(filters.TEXT,auxiliary_text),group=-7)
+    app.add_handler(MessageHandler(filters.TEXT,beta_market.sintoniza_text),group=-8)
     app.add_handler(MessageHandler(filters.COMMAND,public_updates.notice_next),group=10)

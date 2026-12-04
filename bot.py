@@ -163,7 +163,7 @@ TEXTOS_PADRAO = {
         "🛍️ /semanal oferece até cinco cartas pessoais, fixas até segunda-feira à meia-noite de São Paulo. "
         "Compre uma cópia por oferta com EccoCoins ou entregando cartas do mesmo tier. "
         "Os IDs são revisados antes do pagamento. Comprada, a oferta vira OUT; eventos ficam fora.\n\n"
-        "🔁 /mercado encontra anúncios de jogadores; /anunciar reserva suas cópias para trocas equivalentes.\n\n"
+        "🔁 /sintoniza encontra anúncios de jogadores; /oferecer reserva suas cópias para trocas equivalentes.\n\n"
         "Use /eventos para conferir as atividades disponíveis. Presentes e recursos de evento podem ter regras próprias, mostradas no menu do evento."
     ),
     "cadastro_apelido_prompt": (

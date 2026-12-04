@@ -1,5 +1,5 @@
 """Negociação por lotes e mercados com reservas no próprio inventário."""
-import json
+import json,secrets
 from html import escape
 from telegram import InlineKeyboardButton as B,InlineKeyboardMarkup as K
 from .beta_common import S,tx,lock_users,catalog,inventory,transfer,json_items,describe
@@ -51,44 +51,95 @@ async def callback_trade(update,ctx):
 async def market(update,ctx):
     uid=update.effective_user.id;args=ctx.args;cmd=update.effective_message.text.split()[0].split('@')[0]
     with tx() as cur:
-        if cmd=='/anunciar':
-            if len(args)<2:raise ValueError('Use /anunciar ID quantidade [#tag aceita]. Cartas ficam reservadas; /mercado cancelar ID remove o anúncio.')
+        if cmd=='/oferecer':
+            if len(args)<2:raise ValueError('Use /oferecer ID quantidade [#tag aceita]. Cartas ficam reservadas; /minhasofertas remove o oferta.')
             cid,n=int(args[0]),int(args[1]);lock_users(cur,uid);meta={c['id']:c for c in catalog(cur)}
             if n<1 or cid not in meta or inventory(cur,uid).get(cid,0)<n:raise ValueError('Quantidade indisponível.')
             accepted=' '.join(args[2:]).strip().lstrip('#')
             if len(accepted)>24 or ' ' in accepted:raise ValueError('Informe uma única #tag aceita ou deixe vazio para qualquer coleção.')
             cur.execute('INSERT INTO beta_market(owner,card,quantity,accepted) VALUES(%s,%s,%s,%s) RETURNING id',(uid,cid,n,accepted));ident=cur.fetchone()[0]
             event(cur,uid,'market_list',card=cid,quantity=n)
-            text=f'Anúncio #{ident} criado. As cópias continuam no ranking, mas ficam reservadas até troca ou cancelamento.'
+            text=f'Oferta #{ident} criado. As cópias continuam no ranking, mas ficam reservadas até troca ou cancelamento.'
         elif args and args[0]=='cancelar':
             lock_users(cur,uid);cur.execute('UPDATE beta_market SET active=FALSE WHERE id=%s AND owner=%s RETURNING id',(int(args[1]),uid))
-            if not cur.fetchone():raise ValueError('Anúncio não encontrado na sua conta.')
-            text='Anúncio cancelado; cópias liberadas no inventário.'
+            if not cur.fetchone():raise ValueError('Oferta não encontrado na sua conta.')
+            text='Oferta cancelado; cópias liberadas no inventário.'
         else:
-            term=' '.join(args).strip();page=0
-            if term and term.rsplit(' ',1)[-1].startswith('p='):
-                term,pg=term.rsplit(' ',1);page=max(0,int(pg[2:])-1)
-            cur.execute('''SELECT m.id,c.id,c.nome,m.quantity,m.accepted,u.apelido FROM beta_market m JOIN cartas c ON c.id=m.card
-               JOIN usuarios u ON u.user_id=m.owner WHERE m.active AND m.quantity>0 AND
-               (%s='' OR lower(c.nome) LIKE lower(%s) OR c.id::text=%s) ORDER BY m.id DESC LIMIT 16 OFFSET %s''',(term,'%'+term+'%',term,page*15));rows=cur.fetchall()
-            text='🌐 <b>Central de Trocas</b>\n\n'+'\n'.join(f"• Anúncio #{r[0]} · carta #{r[1]} {escape(r[2][:48])} · {r[3]}x · {escape((r[5] or 'Mixer')[:32])} · aceita {escape('#'+r[4] if r[4] else 'qualquer coleção')}" for r in rows[:15])
-            text+='\n\n/mtrocar anúncio, IDxquantidade - IDxquantidade\nEx.: /mtrocar 14, 699x2 - 700\n/anunciar ID quantidade [#tag aceita]'
-            if len(rows)>15:text+=f'\nPróxima: /mbuscar {term} p={page+2}'
+            term=' '.join(args).strip();own=cmd=='/minhasofertas'
+            cur.execute("""SELECT m.id,c.id,c.nome,m.quantity,m.accepted,u.apelido FROM beta_market m JOIN cartas c ON c.id=m.card
+               JOIN usuarios u ON u.user_id=m.owner WHERE m.active AND m.quantity>0
+               AND (%s=FALSE OR m.owner=%s) AND (%s='' OR lower(c.nome) LIKE lower(%s) OR c.id::text=%s)
+               ORDER BY m.id DESC LIMIT 12""",(own,uid,term,'%'+term+'%',term));rows=cur.fetchall()
+            text='📡 <b>'+('Minhas ofertas' if own else 'Sintoniza · Ecco-Mix')+'</b>\n\n'
+            text+='<blockquote>Suas repetidas podem completar outra coleção.</blockquote>\n\n'
+            text+='\n'.join(f"• <b>{escape(r[2][:35])}</b> · {r[3]}x · #{r[0]}" for r in rows) or 'Nenhuma oferta encontrada.'
+            buttons=[[B(('Retirar ' if own else 'Abrir ')+str(r[0]),callback_data=f"sint|{'remove' if own else 'open'}|{r[0]}")] for r in rows]
+            buttons.append([B('🎴 Oferecer cartas',callback_data='sint|offer'),B('📋 Minhas ofertas',callback_data='sint|mine')])
+            await update.effective_message.reply_text(text,parse_mode='HTML',reply_markup=K(buttons));return
     await update.effective_message.reply_text(text,parse_mode='HTML')
 
 async def market_trade(update,ctx):
     ident,body=' '.join(ctx.args).split(',',1);left,right=map(parse_items,body.split(' - ',1));uid=update.effective_user.id
-    if len(right)!=1:raise ValueError('Cada troca automática usa um único anúncio e seu ID anunciado.')
+    if len(right)!=1:raise ValueError('Cada troca automática usa um único oferta e seu ID anunciado.')
     with tx() as cur:
         cur.execute('SELECT owner FROM beta_market WHERE id=%s',(int(ident),));owner=cur.fetchone()
-        if not owner or owner[0]==uid:raise ValueError('Escolha um anúncio de outro jogador.')
+        if not owner or owner[0]==uid:raise ValueError('Escolha um oferta de outro jogador.')
         lock_users(cur,uid,owner[0]);cur.execute('SELECT card,quantity,accepted,active FROM beta_market WHERE id=%s FOR UPDATE',(int(ident),));listing=cur.fetchone()
         cid,n=next(iter(right.items()))
-        if not listing or not listing[3] or cid!=listing[0] or n>listing[1]:raise ValueError('Anúncio sem esse estoque.')
+        if not listing or not listing[3] or cid!=listing[0] or n>listing[1]:raise ValueError('Oferta sem esse estoque.')
         meta={c['id']:c for c in catalog(cur)};check_trade(left,right,meta)
-        if listing[2] and any(listing[2].casefold() not in [t.casefold() for t in meta[c]['tags']] for c in left):raise ValueError('O lojista não autorizou as tags dessas cartas.')
+        if listing[2] and any(listing[2].casefold() not in [t.casefold() for t in meta[c]['tags']] for c in left):raise ValueError('O colecionador não autorizou as tags dessas cartas.')
         # Libera somente as cópias negociadas antes de retirá-las da reserva.
         cur.execute('UPDATE beta_market SET quantity=quantity-%s,active=(quantity>%s) WHERE id=%s',(n,n,int(ident)))
         transfer(cur,uid,owner[0],left);transfer(cur,owner[0],uid,right)
         event(cur,uid,'market_trade',other=owner[0],give=left,receive=right);event(cur,owner[0],'market_trade',other=uid,give=right,receive=left)
-    await update.effective_message.reply_text('Troca automática concluída conforme as condições autorizadas pelo lojista.')
+    await update.effective_message.reply_text('Troca automática concluída conforme as condições autorizadas pelo colecionador.')
+
+async def sintoniza_callback(update,ctx):
+    q=update.callback_query;await q.answer();parts=q.data.split('|');action=parts[1];uid=q.from_user.id
+    if action=='offer':
+        await q.message.reply_text('🎴 <b>Oferecer cartas</b>\n\nEnvie <code>/oferecer ID quantidade #tag</code>.\n<blockquote>A tag é opcional e limita as cartas aceitas. Suas cópias ficam reservadas até a troca ou retirada.</blockquote>',parse_mode='HTML');return
+    if action=='mine':
+        ctx.args=[]
+        proxy=type('OfferMessage',(),{'text':'/minhasofertas','reply_text':q.message.reply_text})()
+        await market(type('OfferUpdate',(),{'effective_user':q.from_user,'effective_message':proxy})(),ctx);return
+    ident=int(parts[2]) if action in ("open","remove") else 0
+    if action=='remove':
+        with tx() as cur:
+            lock_users(cur,uid);cur.execute('UPDATE beta_market SET active=FALSE WHERE id=%s AND owner=%s RETURNING id',(ident,uid))
+            if not cur.fetchone():raise ValueError('Esta oferta não pertence a você.')
+        await q.edit_message_text('Oferta retirada. As cópias estão livres na coleção.');return
+    if action=='open':
+        with tx() as cur:
+            cur.execute('SELECT owner,card,quantity,accepted FROM beta_market WHERE id=%s AND active',(ident,));r=cur.fetchone()
+        if not r:raise ValueError('Oferta encerrada.')
+        ctx.user_data['sintoniza_pick']=(ident,r[1],r[2])
+        await q.message.reply_text(f'📡 <b>Oferta #{ident}</b>\nCarta #{r[1]} · {r[2]} cópias disponíveis\nAceita: {escape(r[3] or "qualquer coleção")}\n\n<blockquote>Envie a quantidade desejada, seguida de | e das suas cartas.\nExemplo: <code>1 | 699x2, 700</code></blockquote>',parse_mode='HTML');return
+    if action=='confirm':
+        quote=ctx.user_data.pop('sintoniza_quote',None)
+        if not quote or quote[0]!=parts[2]:raise ValueError('Revisão expirada. Abra a oferta novamente.')
+        _,offer,give,cid,n=quote
+        ctx.args=[f'{offer},',give,'-',f'{cid}x{n}']
+        await market_trade(update,ctx)
+        await q.edit_message_reply_markup(reply_markup=None)
+
+async def sintoniza_text(update,ctx):
+    pick=ctx.user_data.get('sintoniza_pick');text=update.effective_message.text or ''
+    if not pick:return
+    if text.startswith('/'):
+        ctx.user_data.pop('sintoniza_pick',None);return
+    from telegram.ext import ApplicationHandlerStop
+    try:
+        amount,raw=text.split('|',1);n=int(amount.strip());offer,cid,stock=pick
+        if not 1<=n<=stock:raise ValueError('Quantidade indisponível.')
+        left=parse_items(raw)
+        with tx() as cur:
+            meta={c['id']:c for c in catalog(cur)};check_trade(left,{cid:n},meta)
+            have=inventory(cur,update.effective_user.id)
+            if any(have.get(c,0)<q for c,q in left.items()):raise ValueError('Faltam cópias livres na sua coleção.')
+        token=secrets.token_hex(8);ctx.user_data['sintoniza_quote']=(token,offer,raw.strip(),cid,n)
+        ctx.user_data.pop('sintoniza_pick',None)
+        await update.effective_message.reply_text(f'📡 <b>Revisar sintonia</b>\n\nVocê entrega:\n{describe(left,meta)}\n\nVocê recebe:\n{describe({cid:n},meta)}\n\n<blockquote>Equivalência atendida. O estoque será conferido novamente ao confirmar.</blockquote>',parse_mode='HTML',reply_markup=K([[B('✅ Confirmar troca',callback_data='sint|confirm|'+token)]]))
+    except (ValueError,KeyError) as error:
+        await update.effective_message.reply_text(str(error) if isinstance(error,ValueError) else 'Confira os IDs informados.')
+    raise ApplicationHandlerStop

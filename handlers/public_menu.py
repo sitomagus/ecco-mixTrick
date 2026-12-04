@@ -14,12 +14,10 @@ SECTIONS=[
         ('trocar @pessoa ou apelido','Propor uma troca com aceite ou recusa.'),
         ('doar @pessoa ou apelido','Escolher cartas e quantidades para doar.'),
     ]),
-    ('🔁 <b>Central de Trocas</b>',[
-        ('trocar @pessoa, 699x2 - 700','Propor lotes equivalentes; o destinatário confirma.'),
-        ('mercado [nome ou ID]','Buscar anúncios; /mbuscar também funciona.'),
-        ('anunciar ID quantidade [#tag]','Reservar cópias para troca; tag limita o que aceita.'),
-        ('mercado cancelar anúncio','Cancelar seu anúncio e liberar as cópias.'),
-        ('mtrocar anúncio, 699x2 - 700','Trocar com condições previamente autorizadas pelo lojista.'),
+    ('📡 <b>Sintoniza</b>',[
+        ('sintoniza [nome ou ID]','Encontrar ofertas e revisar uma troca pelos botões.'),
+        ('oferecer ID quantidade [#tag]','Disponibilizar cartas; a tag opcional limita o que aceita.'),
+        ('minhasofertas','Consultar ou retirar suas ofertas e liberar as cópias.'),
     ]),
     ('🪟 <b>Progresso e tags</b>',[
         ('ranking nome','Ver o ranking de um artista ou personagem.'),
@@ -71,7 +69,7 @@ def command_page(saved,page):
         m=re.match(r'\s*•\s*/(\w+)[^—]*—\s*(.*)',line)
         if not m:continue
         name=ALIASES.get(m.group(1).lower(),m.group(1).lower())
-        if name not in custom and not re.search(r'/(?:natalpresente|pular)\b',m.group(2),re.I):
+        if name not in ('sintoniza','oferecer','minhasofertas') and name not in custom and not re.search(r'/(?:natalpresente|pular)\b',m.group(2),re.I):
             custom[name]=m.group(2)
     page=max(0,min(page,len(SECTIONS)-1))
     heading,entries=SECTIONS[page]

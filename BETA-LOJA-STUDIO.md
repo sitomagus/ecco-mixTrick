@@ -19,8 +19,8 @@ No Windows é possível indicar o Edge com `--browser "C:/Program Files (x86)/Mi
 - `/semanal`: cinco espaços pessoais, até cinco compras por semana; catálogo pequeno pode produzir menos ofertas. Reabre sem sortear novamente.
 - `/semanal pagar 699x2, 700`: entrega IDs escolhidos, conforme o tier e a quantidade da oferta selecionada. Sempre há confirmação.
 - `/trocar @pessoa, 699x2 - 700`: proposta de lotes equivalentes; destinatário aceita ou recusa no privado. O fluxo antigo por botões continua disponível para 1:1 equivalente.
-- `/anunciar 699 3 #Liyue`: reserva três cópias; aceita cartas com a tag indicada. Sem tag, aceita qualquer coleção, respeitando equivalência.
-- `/mbuscar 699`, `/mercado cancelar 14`, `/mtrocar 14, 700x2 - 699`: localizar, cancelar anúncio próprio ou cumprir condições de outro lojista. Em `/mtrocar`, esquerda é o que você entrega e direita o que recebe.
+- `/oferecer 699 3 #Liyue`: reserva três cópias; aceita cartas com a tag indicada. Sem tag, aceita qualquer coleção, respeitando equivalência.
+- `/sintoniza 699`, `/sintoniza cancelar 14`, `/sintoniza 14, 700x2 - 699`: localizar, cancelar anúncio próprio ou cumprir condições de outro lojista. Em `/sintoniza`, esquerda é o que você entrega e direita o que recebe.
 - `/conferir Genshin #Liyue | Zhongli, Xiao, Hu Tao`: compara o recorte com a lista. ‘Não cadastrado’ também pode significar que a tag ainda não foi atribuída. Sem `| nomes`, lista tudo no recorte, por caminho e tags, com exportação.
 - `/liberar Zhongli, Xiao`: arquivo de revisão com todos os caminhos encontrados e confirmação para desprivar o lote.
 - `/criar Teste, Project Sekai, 1 #VirtualSinger`: inicia o cadastro sequencial; a próxima foto aceita `+ #LeoNeed`. `/refazerfoto` corrige a última mídia; `/cancelar` encerra.
