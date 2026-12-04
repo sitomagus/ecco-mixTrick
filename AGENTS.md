@@ -9,3 +9,5 @@ Ao concluir mudanças funcionais neste repositório, preparar as notas em `updat
 - Se o proprietário disser para não notificar, usar uma nova entrada com `notify: false`. Implementar e enviar normalmente. Não reenviar notas antigas no lugar dela.
 - O envio acontece pelo bot, no privado da equipe, após a inicialização da versão no servidor. Não mandar mensagens pelo Telegram do proprietário.
 - Confirmar no resultado o commit enviado e distinguir verificações locais de validação no Telegram/Render.
+- Primeiro discutir e alinhar novas ideias com o proprietário; implementar quando ele autorizar.
+- Nos avisos paginados, mostrar a atualização mais nova primeiro, seguida das anteriores. Registrar o ID de cada aviso enviado e tentar remover o anterior após entregar o novo. O Telegram pode impedir apagar avisos antigos; avisos legados sem ID salvo não podem ser localizados pela API do bot.

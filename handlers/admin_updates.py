@@ -29,7 +29,10 @@ def _releases():
 
 
 def _page(release, page):
-    total = len(release["pages"])
+    releases = _releases()
+    index = next(i for i,r in enumerate(releases) if r['id']==release['id'])
+    history = [p for r in reversed(releases[:index+1]) for p in r['pages']]
+    total = len(history)
     page = max(0, min(page, total - 1))
     prefix = f"adminnews|{release['id']}"
     buttons = []
@@ -38,7 +41,7 @@ def _page(release, page):
     buttons.append(InlineKeyboardButton(f"{page+1}/{total}", callback_data="adminnews|noop"))
     if page + 1 < total:
         buttons.append(InlineKeyboardButton("Próxima ➡️", callback_data=f"{prefix}|{page+1}"))
-    return release["pages"][page] + f"\n\n🧭 {page+1}/{total}", InlineKeyboardMarkup([buttons])
+    return history[page] + f"\n\n🧭 {page+1}/{total}", InlineKeyboardMarkup([buttons])
 
 
 def _can_read(user_id):
@@ -64,7 +67,35 @@ async def cmd_atualizacoes(update, context):
         await update.effective_message.reply_text("Ainda não há atualizações registradas.")
         return
     text, markup = _page(releases[-1], 0)
-    await update.effective_message.reply_text(text, parse_mode="HTML", reply_markup=markup)
+    sent = await update.effective_message.reply_text(text, parse_mode="HTML", reply_markup=markup)
+    await _store_and_remove(context.bot, update.effective_user.id, releases[-1], sent.message_id)
+
+
+async def _store_and_remove(bot, user_id, release, message_id):
+    conn=get_db();cur=conn.cursor()
+    try:
+        cur.execute("""CREATE TABLE IF NOT EXISTS admin_update_deliveries (
+            release_id TEXT NOT NULL, user_id BIGINT NOT NULL, commit_id TEXT NOT NULL,
+            status TEXT NOT NULL, atualizado_em TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            PRIMARY KEY(release_id,user_id))""")
+        cur.execute('ALTER TABLE admin_update_deliveries ADD COLUMN IF NOT EXISTS message_id BIGINT')
+        cur.execute('SELECT message_id FROM admin_update_deliveries WHERE user_id=%s AND message_id IS NOT NULL AND message_id<>%s',(user_id,message_id))
+        previous=[r[0] for r in cur.fetchall()]
+        # Inclui consultas manuais em /atualizacoes no controle de substituição.
+        cur.execute("""INSERT INTO admin_update_deliveries(release_id,user_id,commit_id,status,message_id)
+            VALUES(%s,%s,%s,'sent',%s) ON CONFLICT(release_id,user_id)
+            DO UPDATE SET message_id=EXCLUDED.message_id,status='sent',atualizado_em=NOW()""",
+            (release['id'],user_id,os.environ.get('RENDER_GIT_COMMIT','manual'),message_id))
+        conn.commit()
+        for old_id in previous:
+            try:
+                await bot.delete_message(chat_id=user_id,message_id=old_id)
+                cur.execute('UPDATE admin_update_deliveries SET message_id=NULL WHERE user_id=%s AND message_id=%s',(user_id,old_id))
+                conn.commit()
+            except Exception:
+                logging.warning('Telegram não permitiu remover um aviso anterior; novo aviso entregue.')
+    finally:
+        cur.close();conn.close()
 
 
 async def callback_atualizacoes(update, context):
@@ -109,6 +140,7 @@ async def notificar_atualizacao_admins(bot):
             atualizado_em TIMESTAMPTZ NOT NULL DEFAULT NOW(),
             PRIMARY KEY(release_id,user_id)
         )""")
+        cur.execute('ALTER TABLE admin_update_deliveries ADD COLUMN IF NOT EXISTS message_id BIGINT')
         cur.execute("SELECT user_id FROM admins ORDER BY user_id")
         recipients = sorted(set(SUPER_ADMINS) | {r[0] for r in cur.fetchall()})
         conn.commit()
@@ -124,7 +156,8 @@ async def notificar_atualizacao_admins(bot):
                 DO UPDATE SET status='sending',atualizado_em=NOW()""", (release["id"], user_id, commit))
             conn.commit()
             try:
-                await bot.send_message(chat_id=user_id, text=text, parse_mode="HTML", reply_markup=markup)
+                sent = await bot.send_message(chat_id=user_id, text=text, parse_mode="HTML", reply_markup=markup)
+                await _store_and_remove(bot,user_id,release,sent.message_id)
                 status = "sent"
             except Forbidden:
                 status = "blocked"

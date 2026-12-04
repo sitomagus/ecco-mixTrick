@@ -72,8 +72,8 @@ def _montar_view_categoria(cat_id: int) -> tuple[str, InlineKeyboardMarkup] | No
     ]
     botoes = [
         [InlineKeyboardButton(
-            "💎 Tiers: 5 níveis (desativar)" if usa_tiers else "💎 Tiers: unitário (ativar 5 níveis)",
-            callback_data="catmgr|toggle_tiers",
+            "💎 Configurar tiers desta categoria",
+            callback_data=f"tiercfg|open|cat|{cat_id}",
         )],
         [
             InlineKeyboardButton("✏️ Renomear Categoria", callback_data="catmgr|ren_cat"),
@@ -104,27 +104,7 @@ def _montar_view_categoria(cat_id: int) -> tuple[str, InlineKeyboardMarkup] | No
     return "\n".join(linhas), InlineKeyboardMarkup(botoes)
 
 def consolidar_categoria_em_tier_unico(cur, cat_id: int):
-    """Keep one card per character; deleting the others also deletes their inventories."""
-    cur.execute(
-        "SELECT id, nome, tier FROM cartas WHERE categoria_id = %s ORDER BY LOWER(nome), tier, id",
-        (cat_id,),
-    )
-    grupos = {}
-    for carta_id, nome, tier in cur.fetchall():
-        grupos.setdefault(nome.strip().casefold(), []).append((carta_id, nome, tier))
-
-    for cartas_nome in grupos.values():
-        keeper_id = next((cid for cid, _, tier in cartas_nome if tier == 1), cartas_nome[0][0])
-        for carta_id, _, _ in cartas_nome:
-            if carta_id == keeper_id:
-                continue
-            cur.execute("DELETE FROM trocas WHERE status = 'pendente' AND (carta_oferecida_id = %s OR carta_pedida_id = %s)", (carta_id, carta_id))
-            cur.execute("DELETE FROM cartas WHERE id = %s", (carta_id,))
-
-        cur.execute(
-            "UPDATE cartas SET tier = 1, peso_drop = %s WHERE id = %s",
-            (TIERS_CONFIG[1]["peso"], keeper_id),
-        )
+    raise ValueError("Use a configuração de tiers com pendências e confirmação final.")
 
 def _montar_view_subcategoria(sub_id: int) -> tuple[str, InlineKeyboardMarkup] | None:
     conn = get_db()
@@ -181,6 +161,7 @@ def _montar_view_subcategoria(sub_id: int) -> tuple[str, InlineKeyboardMarkup] |
     else:
         linhas.append("<i>Nenhuma sub-subcategoria (grupo) cadastrada.</i>")
 
+    botoes.append([InlineKeyboardButton("💎 Configurar tiers", callback_data=f"tiercfg|open|sub|{sub_id}")])
     botoes.append([InlineKeyboardButton("🔍 Pesquisar grupo", callback_data="catmgr|search|subsub")])
     botoes.append([
         InlineKeyboardButton("🗑️ Excluir Subcategoria", callback_data="catmgr|del_sub"),
@@ -213,6 +194,7 @@ def _montar_view_subsubcategoria(subsub_id: int) -> tuple[str, InlineKeyboardMar
     )
     botoes = [
         [
+            InlineKeyboardButton("💎 Configurar tiers", callback_data=f"tiercfg|open|ss|{subsub_id}"),
             InlineKeyboardButton("✏️ Renomear Grupo", callback_data="catmgr|ren_subsub"),
             InlineKeyboardButton("🗑️ Excluir Grupo", callback_data="catmgr|del_subsub"),
         ],
@@ -293,67 +275,11 @@ async def catmgr_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await query.edit_message_text("✏️ Digite o <b>novo nome</b> para esta categoria:", parse_mode="HTML")
         return CM_REN_CAT
 
-    if acao == "toggle_tiers":
-        cat_id = context.user_data.get("cm_cat_id")
-        conn = get_db()
-        cur = conn.cursor()
-        cur.execute("SELECT usa_tiers FROM categorias WHERE id = %s", (cat_id,))
-        row = cur.fetchone()
-        if not row:
-            cur.close()
-            conn.close()
-            await query.answer("Categoria não encontrada.", show_alert=True)
-            return CM_HOME
-        usa_tiers = bool(row[0])
-        if usa_tiers:
-            cur.close()
-            conn.close()
-            await query.answer("Confirme a consolidação das cartas.")
-            teclado = InlineKeyboardMarkup([
-                [InlineKeyboardButton("Confirmar modo unitário", callback_data="catmgr|tiers_confirm")],
-                [InlineKeyboardButton("Cancelar", callback_data="catmgr|tiers_cancel")],
-            ])
-            await query.edit_message_text(
-                "⚠️ Ao desativar os tiers, cada personagem ficará com uma carta (priorizando Tier 1). "
-                "As cartas duplicadas serão removidas junto com seus dados de coleção, e trocas pendentes ligadas a elas serão canceladas. Continuar?",
-                reply_markup=teclado,
-            )
-            return CM_CAT_VIEW
-        cur.execute("UPDATE categorias SET usa_tiers = TRUE WHERE id = %s", (cat_id,))
-        conn.commit()
-        cur.close()
-        conn.close()
-        await query.answer("Cinco tiers ativados.")
-        res = _montar_view_categoria(cat_id)
-        await query.edit_message_text(res[0], reply_markup=res[1], parse_mode="HTML")
-        return CM_CAT_VIEW
-
-    if acao == "tiers_cancel":
-        await query.answer("Cancelado.")
+    if acao in ("toggle_tiers", "tiers_confirm", "tiers_cancel"):
+        await query.answer("Este menu foi atualizado. Abra a nova configuração de tiers.", show_alert=True)
         res = _montar_view_categoria(context.user_data.get("cm_cat_id"))
-        await query.edit_message_text(res[0], reply_markup=res[1], parse_mode="HTML")
-        return CM_CAT_VIEW
-
-    if acao == "tiers_confirm":
-        cat_id = context.user_data.get("cm_cat_id")
-        conn = get_db()
-        cur = conn.cursor()
-        cur.execute("SELECT usa_tiers FROM categorias WHERE id = %s FOR UPDATE", (cat_id,))
-        row = cur.fetchone()
-        if not row or not row[0]:
-            conn.rollback()
-            cur.close()
-            conn.close()
-            await query.answer("A categoria já está no modo unitário.", show_alert=True)
-            return CM_CAT_VIEW
-        consolidar_categoria_em_tier_unico(cur, cat_id)
-        cur.execute("UPDATE categorias SET usa_tiers = FALSE WHERE id = %s", (cat_id,))
-        conn.commit()
-        cur.close()
-        conn.close()
-        await query.answer("Cartas consolidadas em um tier.")
-        res = _montar_view_categoria(cat_id)
-        await query.edit_message_text(res[0], reply_markup=res[1], parse_mode="HTML")
+        if res:
+            await query.edit_message_text(res[0], reply_markup=res[1], parse_mode="HTML")
         return CM_CAT_VIEW
 
     if acao == "new_sub":

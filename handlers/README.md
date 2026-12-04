@@ -12,6 +12,9 @@ Os fluxos do bot foram distribuídos assim:
 - `economy.py`: wishlist, loja, venda de cartas e consulta de carta.
 - `trading.py`: inventário, trocas e doações.
 - `card_studio.py`: cadastro e edição de cartas.
+- `tier_rules.py`: resolução hierárquica de tiers por categoria, subcategoria, sub-subcategoria e nome no mesmo caminho. `ecco_usa_tiers` é usada nas consultas SQL; não consultar somente `categorias.usa_tiers` para cartas individuais.
+- `studio_tiers.py`: configuração por botões, proteção de nomes existentes, pendências de Tier 1 em sequência e confirmação final antes da exclusão de versões superiores. Eventos não participam dessa conversão.
+- `redo_photo.py`: `/refazerfoto`, cancelamento e substituição de mídia na mesma carta, retomando o cadastro. `admin_ultima_midia` guarda a última carta individual de cada editor. Dados do inventário não são alterados ao refazer a imagem.
 - `name_delete.py`: exclusão completa por nome, com lista paginada, prévia e confirmação vinculada ao administrador.
 - `admin_updates.py`: avisos privados paginados para superadmins e equipe cadastrada (admins, editores e acesso parcial), após a inicialização no Render. `/atualizacoes` consulta o último aviso. O conteúdo e a decisão de notificar ficam em `updates.json`; use um novo ID por atualização e `notify: false` para deploys silenciosos. `RENDER_GIT_COMMIT` habilita o envio no servidor; sem essa variável, desenvolvimento local não envia avisos. O banco registra cada destinatário para evitar repetições, inclusive após reinício. Mantenha versões antigas do arquivo para preservar a navegação dos avisos anteriores. Bloqueios de privado são registrados; entregas de resultado incerto não são repetidas automaticamente. A consulta manual continua disponível.
 - `categories.py`: criação e edição de categorias e subcategorias.

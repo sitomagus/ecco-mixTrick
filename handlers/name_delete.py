@@ -117,6 +117,9 @@ async def callback_delnome(update, context):
             await q.answer("As versões mudaram. Revise a exclusão novamente.", show_alert=True)
             return
         cur.execute("UPDATE trocas SET status='cancelada' WHERE status='pendente' AND (carta_oferecida_id=ANY(%s) OR carta_pedida_id=ANY(%s))", (ids, ids))
+        cur.execute("""DELETE FROM regras_tiers WHERE chave IN (
+            SELECT 'nome:'||categoria_id||':'||COALESCE(subcategoria_id,0)||':'||COALESCE(subsubcategoria_id,0)||':'||LOWER(TRIM(nome))
+            FROM cartas WHERE id=ANY(%s))""", (ids,))
         cur.execute("DELETE FROM cartas WHERE id=ANY(%s)", (ids,))
         cur.execute("DELETE FROM nome_tags_padrao WHERE nome=LOWER(TRIM(%s))", (pending["name"],))
         cur.execute("DELETE FROM liberacoes_giro WHERE LOWER(TRIM(nome))=LOWER(TRIM(%s))", (pending["name"],))

@@ -580,7 +580,7 @@ async def _processar_giros_core(
                 )
                 AND (
                     c.event_id IS NOT NULL
-                    OR NOT cat.usa_tiers
+                    OR NOT ecco_usa_tiers(c.categoria_id,c.subcategoria_id,c.subsubcategoria_id,c.nome,c.event_id)
                     OR (SELECT COUNT(DISTINCT cc.tier) FROM cartas cc
                         WHERE cc.event_id IS NULL
                           AND cc.categoria_id = c.categoria_id
@@ -643,6 +643,16 @@ async def _processar_giros_core(
         mapa_cartas = {c[0]: c for c in cartas}
         contagem_sorteio = Counter(c[0] for c in sorteadas)
         tags_por_carta = _tags_por_carta(list(contagem_sorteio.keys()))
+        cur.execute('''SELECT c.id,ecco_usa_tiers(c.categoria_id,c.subcategoria_id,c.subsubcategoria_id,c.nome,c.event_id),e.nome
+            FROM cartas c LEFT JOIN eventos e ON e.id=c.event_id WHERE c.id=ANY(%s)''',(list(contagem_sorteio),))
+        modos_cartas = {cid:(usa,evento) for cid,usa,evento in cur.fetchall()}
+        def info_tier(cid,tier):
+            usa,evento=modos_cartas[cid]
+            info=dict(TIERS_CONFIG[tier])
+            if evento or not usa:
+                info['curto']=evento or 'Unitário'
+                info['nome']=evento or 'Unitário'
+            return info
 
         cur.execute(
             "SELECT id, carta_id, quantidade FROM inventario WHERE user_id = %s AND carta_id = ANY(%s)",
@@ -699,14 +709,17 @@ async def _processar_giros_core(
             cur.close()
             conn.close()
 
-            tier_info = TIERS_CONFIG[tier]
+            tier_info = info_tier(carta_id,tier)
             tier_emoji = obter_emoji_tier(tier)
             cat_codigo, local_str = formatar_local_carta(
                 cid_cat, nome_cat, cid_sub, nome_sub, cid_subsub, nome_subsub
             )
 
+            template_resultado=obter_texto_publico('giro_resultado')
+            if not modos_cartas[carta_id][0]:
+                template_resultado=template_resultado.replace('({tiers_obtidos}/{tiers_cadastrados})','')
             legenda = renderizar_template(
-                obter_texto_publico("giro_resultado"),
+                template_resultado,
                 apelido=esc(apelido_user),
                 carta_id=carta_id,
                 nome=esc(nome_carta),
@@ -736,7 +749,7 @@ async def _processar_giros_core(
             destaque_tuple = max(sorteadas, key=lambda x: x[8])
             d_id, d_nome, _, _, _, _, _, _, d_tier, _, d_file, d_media = destaque_tuple
             destaque_emoji = obter_emoji_tier(d_tier)
-            destaque_info = TIERS_CONFIG[d_tier]
+            destaque_info = info_tier(d_id,d_tier)
 
             cabecalho = renderizar_template(
                 obter_texto_publico("giro_multi"),
@@ -754,7 +767,7 @@ async def _processar_giros_core(
                 _, c_nome, _, _, _, _, _, _, c_tier, _, _, _ = mapa_cartas[cid]
                 st = status_por_carta[cid]
                 em = obter_emoji_tier(c_tier)
-                t_c = TIERS_CONFIG[c_tier]["curto"]
+                t_c = info_tier(cid,c_tier)["curto"]
                 tag_nova = " 🆕" if st["eh_nova"] else f" (total: {st['qtd_total']}x)"
                 vezes_txt = f" <b>+{vezes}x</b>" if vezes > 1 else ""
                 linhas.append(renderizar_template(
@@ -805,7 +818,7 @@ async def _processar_giros_core(
                     ])
                 for indice, carta in enumerate(sorteadas, start=1):
                     cid, nome, *_resto, tier = carta[:9]
-                    tier_nome = TIERS_CONFIG[tier]["curto"]
+                    tier_nome = info_tier(cid,tier)["curto"]
                     linhas_txt.append(f"{emoji_tier_txt.get(tier, '▫️')} {indice}. #{cid} {nome} — {tier_nome}")
                 arquivo = io.BytesIO(("\ufeff" + "\n".join(linhas_txt)).encode("utf-8"))
                 arquivo.name = "ecco-mix-resultado.txt"

@@ -30,12 +30,12 @@ def registrar_conquistas_vitrine(
         params.append(ids)
 
     cur.execute(f"""
-        SELECT c.id, c.nome, c.tier, SUM(i.quantidade), cat.usa_tiers
+        SELECT c.id, c.nome, c.tier, SUM(i.quantidade), ecco_usa_tiers(c.categoria_id,c.subcategoria_id,c.subsubcategoria_id,c.nome,c.event_id)
         FROM inventario i
         JOIN cartas c ON c.id = i.carta_id
         JOIN categorias cat ON cat.id = c.categoria_id
         WHERE i.user_id = %s AND i.quantidade > 0 AND c.event_id IS NULL{filtro_cartas}
-        GROUP BY c.id, c.nome, c.tier, cat.usa_tiers
+        GROUP BY c.id, c.nome, c.tier, ecco_usa_tiers(c.categoria_id,c.subcategoria_id,c.subsubcategoria_id,c.nome,c.event_id)
     """, tuple(params))
 
     novas = []
@@ -100,13 +100,13 @@ def _texto_recompensas_vitrine(conquistas: list[dict]) -> str:
 
 def _listar_cartas_vitrine(cur, user_id: int):
     cur.execute("""
-        SELECT c.id, c.nome, c.tier, SUM(i.quantidade), v.recompensa_mixes, cat.usa_tiers
+        SELECT c.id, c.nome, c.tier, SUM(i.quantidade), v.recompensa_mixes, ecco_usa_tiers(c.categoria_id,c.subcategoria_id,c.subsubcategoria_id,c.nome,c.event_id)
         FROM inventario i
         JOIN cartas c ON c.id = i.carta_id
         JOIN categorias cat ON cat.id = c.categoria_id
         JOIN conquistas_vitrine_mixes v ON v.user_id = i.user_id AND v.carta_id = c.id
         WHERE i.user_id = %s AND i.quantidade > 0 AND c.event_id IS NULL
-        GROUP BY c.id, c.nome, c.tier, v.recompensa_mixes, cat.usa_tiers
+        GROUP BY c.id, c.nome, c.tier, v.recompensa_mixes, ecco_usa_tiers(c.categoria_id,c.subcategoria_id,c.subsubcategoria_id,c.nome,c.event_id)
         ORDER BY c.tier DESC, c.nome COLLATE "C", c.id
     """, (user_id,))
     return [

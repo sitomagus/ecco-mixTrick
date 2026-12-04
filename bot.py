@@ -1003,6 +1003,8 @@ def iniciar_banco():
         """)
         cur.execute("INSERT INTO bot_migrations(versao) VALUES('tags_padrao_excecoes_v1') ON CONFLICT DO NOTHING")
 
+    from handlers.tier_rules import create_schema
+    create_schema(cur)
     cur.execute("CREATE INDEX IF NOT EXISTS idx_inventario_user_carta ON inventario (user_id, carta_id);")
     cur.execute("CREATE INDEX IF NOT EXISTS idx_cartas_cat_sub_subsub ON cartas (categoria_id, subcategoria_id, subsubcategoria_id);")
     cur.execute("CREATE INDEX IF NOT EXISTS idx_cartas_lower_nome ON cartas (LOWER(nome));")
@@ -1122,10 +1124,10 @@ def obter_emoji_tier(tier: int, versao: str | None = None) -> str:
         emoji = converter_emojis_premium_para_basicos(emoji)
     return emoji
 
-def categoria_usa_tiers(cat_id: int) -> bool:
+def categoria_usa_tiers(cat_id: int, sub_id=None, subsub_id=None, nome='', event_id=None) -> bool:
     conn = get_db()
     cur = conn.cursor()
-    cur.execute("SELECT usa_tiers FROM categorias WHERE id = %s", (cat_id,))
+    cur.execute("SELECT ecco_usa_tiers(%s,%s,%s,%s,%s)", (cat_id, sub_id, subsub_id, nome, event_id))
     row = cur.fetchone()
     cur.close()
     conn.close()
@@ -1410,6 +1412,11 @@ async def main():
 
     app.add_handler(MessageHandler(filters.ALL, handler_acesso_canal), group=-1)
     app.add_handler(CallbackQueryHandler(handler_acesso_canal, pattern=r"."), group=-1)
+    app.add_handler(CommandHandler('refazerfoto', cmd_refazerfoto), group=-2)
+    app.add_handler(CommandHandler(['cancelar', 'cancel'], cmd_cancelar_media), group=-2)
+    app.add_handler(MessageHandler(filters.PHOTO | filters.ANIMATION | filters.Document.IMAGE, handler_studio_photo), group=-2)
+    app.add_handler(CallbackQueryHandler(callback_refazerfoto, pattern=r'^redofoto\|'))
+    app.add_handler(CallbackQueryHandler(callback_tiercfg, pattern=r'^tiercfg\|'))
 
     from eventos import GerenciadorEventos
     eventos_manager = GerenciadorEventos({
@@ -1742,12 +1749,15 @@ from handlers import subscription as _subscription_handlers
 from handlers import vitrine as _vitrine_handlers
 from handlers import name_delete as _name_delete_handlers
 from handlers import admin_updates as _admin_updates_handlers
+from handlers import studio_tiers as _studio_tiers_handlers
+from handlers import redo_photo as _redo_photo_handlers
 
 _HANDLER_MODULES = (
     _player_handlers, _spin_handlers, _catalog_handlers, _economy_handlers,
     _trading_handlers, _card_studio_handlers, _category_handlers,
     _text_editor_handlers, _admin_studio_handlers, _subscription_handlers,
     _vitrine_handlers, _name_delete_handlers, _admin_updates_handlers,
+    _studio_tiers_handlers, _redo_photo_handlers,
 )
 for _handler_module in _HANDLER_MODULES:
     _handler_module.bind_namespace(globals())

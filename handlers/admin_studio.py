@@ -17,9 +17,9 @@ O menu respeita as permissões da equipe. Admins têm acesso conforme suas permi
 🫧 As novidades chegam no privado da equipe em páginas curtas após a atualização entrar no ar. Use <code>/atualizacoes</code> no privado para consultar o último aviso. Cada integrante precisa iniciar o bot e mantê-lo desbloqueado para receber.""",
     """🎴 <b>2/5 · Cadastrar cartas</b>
 
-<code>/addcarta</code> abre o fluxo por botões: categoria → subcategoria → sub-subcategoria opcional → nome → imagem. Categorias unitárias pulam a escolha de tier.
+<code>/addcarta</code> abre o fluxo por botões: categoria → subcategoria → sub-subcategoria opcional → nome → imagem. A regra de tiers segue categoria → subcategoria → sub-subcategoria → nome; o nível mais específico prevalece. Configure pelos botões de categorias ou pela regra do nome no editor da carta. Nomes unitários pulam a escolha de tier.
 
-Para categorias com tiers, escolha <b>Cadastro automático</b> e envie as imagens em sequência; cada imagem recebe o próximo tier livre. Ou escolha <b>Escolher tier</b> para cadastrar uma versão específica. Envie <code>/cancel</code> para parar o cadastro automático.
+Para categorias com tiers, escolha <b>Cadastro automático</b> e envie as imagens em sequência; cada imagem recebe o próximo tier livre. Ou escolha <b>Escolher tier</b> para cadastrar uma versão específica. Envie <code>/cancel</code> para parar o cadastro automático. Use <code>/refazerfoto</code> ou <b>Refazer foto anterior</b> para substituir a última imagem que você criou/alterou, mantendo ID e inventários. A última carta é individual por editor. Após substituir, o cadastro retoma o próximo tier. <code>/cancelar</code> durante o refazer mantém a foto anterior e também retoma o cadastro.
 
 Atalho para cadastrar direto: responda à foto/GIF. Para um nome já cadastrado, use <code>/criar nome, tier #tag</code>; por exemplo, <code>/criar Evanora Unlimited, 6 #visualnovel</code>. O bot recupera a localização e a grafia cadastrada. Para um nome novo, informe <code>/criar nome, categoria, subcategoria, tier #tag</code>; exemplo: <code>/criar Angel EDM, Música, Duos, 1 #Ug</code>. O tier SS+ é <b>6</b>. Pode acrescentar a sub-subcategoria entre a subcategoria e o tier. Tags são opcionais.
 
@@ -31,6 +31,8 @@ Para nomes já existentes, letras maiúsculas/minúsculas não importam: o bot m
 <code>/categorias</code> gerencia categorias, subcategorias e grupos por botões. Os atalhos de texto são <code>/listacat</code>, <code>/editcat ID | novo nome</code> e <code>/editsub ID | novo nome</code>. Prefira o painel de categorias para navegar e revisar antes de alterar.
 
 Use <code>/catalogo</code> para conferir as cartas cadastradas e <code>/filtrartier</code> para filtrar por tier. No Studio, <b>Mover artista/personagem</b> transfere o conjunto para outro caminho sem recadastrar as imagens.
+
+Ao tornar um conjunto unitário, escolha aplicar aos existentes ou só aos próximos nomes. No segundo caso, os nomes existentes preservam suas regras. Para padronizar existentes, o bot mantém Tier 1 e remove Tier 2 a SS+ após confirmação. Nomes sem Tier 1 aparecem como pendências; <b>Cadastrar pendentes agora</b> percorre a lista, mostrando nome, caminho e emoji do tier. Nenhuma carta é apagada até resolver a lista e confirmar novamente. Cartas de evento mantêm sua identificação própria.
 
 <code>/delcarta ID</code> exclui uma carta pelo ID; o editor também oferece a exclusão na tela da carta.
 
@@ -196,7 +198,7 @@ def _listar_cartas_por_tier(tier: int, page: int = 0):
     cur = conn.cursor()
     cur.execute("""
         SELECT COUNT(*) FROM cartas c JOIN categorias cat ON cat.id=c.categoria_id
-        WHERE c.tier=%s AND c.event_id IS NULL AND cat.usa_tiers=TRUE
+        WHERE c.tier=%s AND c.event_id IS NULL AND ecco_usa_tiers(c.categoria_id,c.subcategoria_id,c.subsubcategoria_id,c.nome,c.event_id)=TRUE
     """, (tier,))
     total = cur.fetchone()[0]
     pages = max(1, (total + page_size - 1) // page_size)
@@ -208,7 +210,7 @@ def _listar_cartas_por_tier(tier: int, page: int = 0):
         JOIN categorias cat ON cat.id=c.categoria_id
         LEFT JOIN subcategorias sub ON sub.id=c.subcategoria_id
         LEFT JOIN subsubcategorias subsub ON subsub.id=c.subsubcategoria_id
-        WHERE c.tier=%s AND c.event_id IS NULL AND cat.usa_tiers=TRUE
+        WHERE c.tier=%s AND c.event_id IS NULL AND ecco_usa_tiers(c.categoria_id,c.subcategoria_id,c.subsubcategoria_id,c.nome,c.event_id)=TRUE
         ORDER BY cat.nome, sub.nome NULLS FIRST, subsub.nome NULLS FIRST, c.nome, c.id
         LIMIT %s OFFSET %s
     """, (tier, page_size, page * page_size))

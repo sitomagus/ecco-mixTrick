@@ -262,7 +262,8 @@ async def _renderizar_lista_catalogo(query, cat_alvo: str, sub_alvo: str, subsub
     offset = page * CAT_PAGE_SIZE
 
     cur.execute(f"""
-        SELECT c.id, c.nome, c.tier, cat.nome, sub.nome, subsub.nome, e.nome
+        SELECT c.id, c.nome, c.tier, cat.nome, sub.nome, subsub.nome, e.nome,
+               ecco_usa_tiers(c.categoria_id,c.subcategoria_id,c.subsubcategoria_id,c.nome,c.event_id)
         FROM cartas c
         JOIN categorias cat ON c.categoria_id = cat.id
         LEFT JOIN subcategorias sub ON c.subcategoria_id = sub.id
@@ -284,7 +285,7 @@ async def _renderizar_lista_catalogo(query, cat_alvo: str, sub_alvo: str, subsub
         f"📜 <b>Catálogo — {titulo}</b>",
         f"📦 <b>{total}</b> cartas | Página <b>{page + 1}/{total_paginas}</b>\n",
     ]
-    for cid, nome, tier, c_nome, s_nome, ss_nome, evento_nome in rows:
+    for cid, nome, tier, c_nome, s_nome, ss_nome, evento_nome, usa_tiers in rows:
         t_cfg = TIERS_CONFIG[tier]
         t_em = "🎄" if evento_nome else obter_emoji_tier(tier)
         marca = " ✅" if cid in possuidas else ""
@@ -292,7 +293,7 @@ async def _renderizar_lista_catalogo(query, cat_alvo: str, sub_alvo: str, subsub
         if cat_alvo == "all" or (subsub_alvo == "all" and ss_nome):
             _, loc = formatar_local_carta(0, c_nome, None, s_nome, None, ss_nome)
             extra_local = f" <i>({loc})</i>"
-        rotulo_tier = f"Evento: {esc(evento_nome)}" if evento_nome else t_cfg["curto"]
+        rotulo_tier = f"Evento: {esc(evento_nome)}" if evento_nome else (t_cfg["curto"] if usa_tiers else 'Unitário')
         linhas.append(f"{t_em} <code>#{cid}</code> <b>{esc(nome)}</b> — <i>{rotulo_tier}</i>{extra_local}{marca}")
 
     botoes = []
@@ -459,7 +460,7 @@ async def _mostrar_colecao(target, user_id: int, username: str | None = None, pa
         cur.execute("""
             SELECT c.id, c.nome, c.tier, SUM(i.quantidade), c.categoria_id,
                    c.subcategoria_id, c.subsubcategoria_id, c.event_id,
-                   cat.usa_tiers, e.nome
+                   ecco_usa_tiers(c.categoria_id,c.subcategoria_id,c.subsubcategoria_id,c.nome,c.event_id), e.nome
             FROM inventario i
             JOIN cartas c ON c.id = i.carta_id
             JOIN categorias cat ON cat.id = c.categoria_id
@@ -467,19 +468,19 @@ async def _mostrar_colecao(target, user_id: int, username: str | None = None, pa
             JOIN carta_tags ct ON ct.carta_id = c.id
             JOIN tags t ON t.id = ct.tag_id
             WHERE i.user_id = %s AND i.quantidade > 0 AND LOWER(t.nome) = LOWER(%s)
-            GROUP BY c.id, c.nome, c.tier, cat.usa_tiers, e.nome
+            GROUP BY c.id, c.nome, c.tier, ecco_usa_tiers(c.categoria_id,c.subcategoria_id,c.subsubcategoria_id,c.nome,c.event_id), e.nome
             ORDER BY c.id
         """, (user_id, tag_name))
     else:
         cur.execute("""
             SELECT c.id, c.nome, c.tier, SUM(i.quantidade), c.categoria_id,
                    c.subcategoria_id, c.subsubcategoria_id, c.event_id,
-                   cat.usa_tiers, e.nome
+                   ecco_usa_tiers(c.categoria_id,c.subcategoria_id,c.subsubcategoria_id,c.nome,c.event_id), e.nome
             FROM inventario i JOIN cartas c ON c.id = i.carta_id
             JOIN categorias cat ON cat.id = c.categoria_id
             LEFT JOIN eventos e ON e.id = c.event_id
             WHERE i.user_id = %s AND i.quantidade > 0
-            GROUP BY c.id, c.nome, c.tier, cat.usa_tiers, e.nome
+            GROUP BY c.id, c.nome, c.tier, ecco_usa_tiers(c.categoria_id,c.subcategoria_id,c.subsubcategoria_id,c.nome,c.event_id), e.nome
             ORDER BY c.id
         """, (user_id,))
     rows = cur.fetchall()
@@ -488,7 +489,7 @@ async def _mostrar_colecao(target, user_id: int, username: str | None = None, pa
         rows = [row for row in rows if row[coluna] == scope[1]]
     cur.execute("""
         SELECT c.nome, c.categoria_id, c.subcategoria_id, c.subsubcategoria_id,
-               c.event_id, cat.usa_tiers, c.tier, (i.carta_id IS NOT NULL)
+               c.event_id, ecco_usa_tiers(c.categoria_id,c.subcategoria_id,c.subsubcategoria_id,c.nome,c.event_id), c.tier, (i.carta_id IS NOT NULL)
         FROM cartas c
         JOIN categorias cat ON cat.id = c.categoria_id
         LEFT JOIN inventario i ON i.carta_id = c.id AND i.user_id = %s AND i.quantidade > 0

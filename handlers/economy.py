@@ -769,6 +769,8 @@ async def _enviar_carta_por_id(target, user_id: int, carta_id: int, bot):
     cid,nome,cid_cat,cat_nome,sid,sub_nome,ssid,subsub_nome,tier,file_id,media_type,event_name,owned=row
     codigo,local=formatar_local_carta(cid_cat,cat_nome,sid,sub_nome,ssid,subsub_nome)
     label = f"🎄 Evento: {esc(event_name)}" if event_name else f"{obter_emoji_tier(tier)} {TIERS_CONFIG[tier]['curto']}"
+    if not event_name and not categoria_usa_tiers(cid_cat,sid,ssid,nome):
+        label = '🃏 Unitário'
     tags_text=_texto_tags([cid])
     caption=renderizar_template(
         obter_texto_publico("carta_texto"),
