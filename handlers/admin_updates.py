@@ -46,7 +46,7 @@ def _history(releases):
 def _page(release, page):
     releases = _releases()
     index = next(i for i,r in enumerate(releases) if r['id']==release['id'])
-    history = _history(releases[:index+1])
+    history = [(release,body) for body in release['pages']] if release.get('standalone') else _history(releases[:index+1])
     total = len(history)
     page = max(0, min(page, total - 1))
     owner,body=history[page]
@@ -105,6 +105,9 @@ async def _store_and_remove(bot, user_id, release, message_id):
             DO UPDATE SET message_id=EXCLUDED.message_id,status='sent',atualizado_em=NOW()""",
             (release['id'],user_id,os.environ.get('RENDER_GIT_COMMIT','manual'),message_id))
         conn.commit()
+        # Exceção editorial por atualização: entrega separada sem apagar a anterior.
+        if release.get('preserve_previous', False):
+            return
         for old_id in previous:
             try:
                 await bot.delete_message(chat_id=user_id,message_id=old_id)

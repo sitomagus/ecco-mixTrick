@@ -16,6 +16,27 @@ def run(coro):
 
 
 class UpdateTests(unittest.TestCase):
+    def test_standalone_notice_has_only_its_own_pages(self):
+        releases=[{'id':'2026-12-03-old','pages':['Aviso anterior']},
+                  {'id':'2026-12-04-music','standalone':True,'pages':['Música','Ativação']}]
+        with patch.object(notices,'_releases',return_value=releases):
+            text,_=notices._page(releases[-1],1)
+        self.assertIn('Ativação',text);self.assertIn('2/2',text);self.assertNotIn('Aviso anterior',text)
+
+    def test_preserve_previous_records_new_notice_without_deleting(self):
+        statements=[]
+        class Cursor:
+            def execute(self,sql,params=()):statements.append(sql)
+            def fetchall(self):return [(10,)]
+            def close(self):pass
+        conn=NS(cursor=lambda:Cursor(),commit=lambda:None,close=lambda:None)
+        class Bot:
+            async def delete_message(self,**kw):raise AssertionError('Não deve apagar o aviso anterior')
+        with patch.object(notices,'get_db',return_value=conn,create=True):
+            run(notices._store_and_remove(Bot(),1,{'id':'2026-12-04-music','preserve_previous':True},12))
+        self.assertTrue(any('INSERT INTO' in sql for sql in statements))
+        self.assertFalse(any('SET message_id=NULL' in sql for sql in statements))
+
     def test_every_page_has_its_release_date(self):
         releases=[{'id':'2026-12-03-antiga','pages':['Antiga'],'date':'2026-12-03'},
                   {'id':'2026-12-04-nova','pages':['Nova','Mais'],'date':'2026-12-04'}]

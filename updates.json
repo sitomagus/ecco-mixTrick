@@ -97,7 +97,9 @@
         "🎧 <b>Música agora no Ecco-Mix</b>\n\nAs cápsulas do Ecco-Music passam a funcionar no mesmo bot das cartas. A estrutura da imagem foi preservada, com paleta de gelo e vidro para combinar com o Ecco-Mix.\n\n<blockquote>/musica reúne os comandos.\n/lastfm usuario conecta o perfil público.\n/capsula AAAA-MM gera o mês escolhido.</blockquote>\n\nSem mês, a cápsula usa o último mês completo. O Last.fm mostra artistas, músicas e scrobbles. A área musical não concede nem consome cartas, EccoCoins ou mixes.",
         "🟢 <b>Spotify e histórico exportado</b>\n\nUse /setspotify no privado para conectar sua conta. Depois envie /spotify ou /spotify AAAA-MM. O link é pessoal, de uso único e vale dez minutos.\n\n<blockquote>O login consulta reproduções disponíveis e pode mostrar cobertura parcial. Para minutos reais, envie o JSON ou ZIP musical com /spotify AAAA-MM na legenda.</blockquote>\n\nO arquivo pode ter até 19 MB. Configure as credenciais e o endereço de retorno antes de testar o login; o passo a passo está em ATIVAR-MUSICA.md.",
         "🫧 <b>Preferências e ativação</b>\n\n/setnickname muda apenas o nome exibido na cápsula musical; o apelido permanente do jogo continua igual. /apagar pede confirmação e remove somente os vínculos e preferências musicais.\n\n<blockquote>/musicastatus ajuda a equipe a conferir a ativação.\n/comandos e /info agora incluem a área musical.</blockquote>\n\nO mesmo banco reaproveita os perfis antigos. Bancos diferentes têm importação opcional, sem sobrescrever perfis existentes. Teste o Ecco-Mix antes de desligar o serviço Ecco-Music antigo."
-      ]
+      ],
+      "standalone": true,
+      "preserve_previous": true
     }
   ]
 }
