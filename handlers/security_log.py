@@ -92,7 +92,7 @@ async def observe(update,ctx):
     try:
         result=await asyncio.to_thread(record,q,identity(q))
         if result:
-            ctx.application.create_task(deliver(ctx.bot))
+            await deliver(ctx.bot)
     except Exception:
         logging.getLogger(__name__).exception('Falha no registro de cliques; conferir monitoramento')
 
@@ -101,7 +101,14 @@ async def report(update,ctx):
     with tx() as cur:
         cur.execute('SELECT at,user_id,details,sent FROM security_alerts ORDER BY id DESC LIMIT 200')
         rows=cur.fetchall()
-    data='\n'.join(json.dumps(dict(at=r[0].isoformat(),user=r[1],details=r[2],sent=r[3]),ensure_ascii=False) for r in rows)
-    await update.effective_message.reply_document(io.BytesIO(data.encode()),filename='atividade-suspeita.jsonl',
-        caption='Últimos 200 alertas. Destino '+('configurado.' if destination_id() else 'não configurado; registros permanecem no banco.'))
+    if not rows:
+        await update.effective_message.reply_text('🛡️ Nenhum alerta de atividade suspeita registrado.')
+        return
+    blocos=[]
+    for at,uid,details,sent in rows:
+        if isinstance(details,str):details=json.loads(details)
+        blocos.append(alert_text(details)+f"\n📨 {'entregue' if sent else 'pendente'}")
+    texto='🛡️ <b>Alertas de segurança</b> · últimos '+str(len(rows))+'\n\n'+'\n\n'.join(blocos)
+    for inicio in range(0,len(texto),3900):
+        await update.effective_message.reply_text(texto[inicio:inicio+3900],parse_mode='HTML')
     await deliver(ctx.bot)
