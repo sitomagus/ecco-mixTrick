@@ -48,6 +48,8 @@ def initialize(get_db):
     conn=get_db();cur=conn.cursor()
     try:
         cur.execute(SCHEMA)
+        from .security_log import SCHEMA as SECURITY_SCHEMA
+        cur.execute(SECURITY_SCHEMA)
         cur.execute("INSERT INTO bot_migrations(versao) VALUES('beta-mix-ledger-v2') ON CONFLICT DO NOTHING")
         conn.commit()
     except Exception:conn.rollback();raise

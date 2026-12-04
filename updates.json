@@ -156,6 +156,16 @@
       ],
       "public_summary": "📡 <b>Sintoniza chegou!</b>\n\nEncontre ofertas com /sintoniza, disponibilize cartas com /oferecer e organize tudo em /minhasofertas.\n\nAs regras de troca continuam iguais. Detalhes no canal oficial: @eccomixclub.\n🛍️ Sua loja semanal: /semanal.",
       "public_article": "📡 <b>Sintoniza · Ecco-Mix</b>\n\nSuas repetidas podem completar outra coleção.\n\nUse /sintoniza nome ou ID para encontrar ofertas. Abra uma pelos botões e informe quantas cópias quer receber e quais cartas entregará. O bot mostra os dois lados e verifica a equivalência antes da confirmação.\n\n<blockquote>Exemplo de seleção: <code>1 | 699x2, 700</code>\nAntes de concluir, você revisa o que sai e o que entra.</blockquote>\n\n🎴 <b>Disponibilize cartas</b>\nUse /oferecer ID quantidade. Uma #tag opcional limita quais cartas você aceita receber. Suas cópias ficam reservadas e continuam contando na coleção e no ranking, mas não podem ser gastas em outra operação.\n\n📋 <b>Organize suas ofertas</b>\n/minhasofertas mostra suas ofertas e permite retirá-las pelos botões. Ao retirar, as cópias são liberadas.\n\n🔁 <b>As regras continuam</b>\nComuns usam a equivalência T1=1, T2=2, T3=4, T4=8 e T5=16. SS+ troca por SS+; eventos ficam no mesmo evento. O estoque e as condições autorizadas são conferidos novamente ao confirmar. Uma falha não conclui metade da troca.\n\nPara negociar diretamente com alguém, /trocar @pessoa continua disponível. Receber cartas por troca conta na coleção e no ranking, sem conceder progresso de bônus da Vitrine.\n\n📖 Consulte /comandos para os atalhos atualizados."
+    },
+    {
+      "id": "2026-12-04-observacao-cliques",
+      "date": "2026-12-04",
+      "notify": true,
+      "standalone": true,
+      "preserve_previous": true,
+      "pages": [
+        "🛡️ <b>Observação de cliques suspeitos</b>\n\nO bot registra callbacks recebidos e identifica concentrações por jogador e botão. O alerta inclui usuário, fluxo, ação, rótulo, chat, mensagem, horário e contagens. Reentregar o mesmo callback não aumenta a contagem.\n\n<blockquote>Configure ADMIN_SECURITY_CHAT_ID para enviar ao grupo da equipe. Sem destino, os alertas ficam no banco. /seguranca exporta os últimos 200, apenas para superadmin.</blockquote>\n\nMuitos cliques são um sinal para análise, sem banimento automático. Este commit não implementa ainda a nova arquitetura de transferências nem comprova proteção contra clonagem."
+      ]
     }
   ]
 }

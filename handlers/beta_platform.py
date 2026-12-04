@@ -62,8 +62,10 @@ async def auxiliary_text(update,ctx):
         ctx.user_data.pop('studio_check_input',None);ctx.args=[text];await safe(studio_check.command)(update,ctx)
 
 def register(app,namespace):
+    from .security_log import observe,report
+    app.add_handler(CallbackQueryHandler(observe),group=-300)
     configure_common(namespace)
-    commands={'semanal':weekly.command,'lojasemanal':weekly.command,'trocar':trade,
+    commands={'seguranca':report,'semanal':weekly.command,'lojasemanal':weekly.command,'trocar':trade,
       'sintoniza':beta_market.market,'oferecer':beta_market.market,'minhasofertas':beta_market.market,
       'conferir':studio_check.command,'liberar':studio_check.release_names,'beta':studio_check.report,'publicar':public_updates.command,
       'novidades':public_updates.public_command,'vipbeta':vip}

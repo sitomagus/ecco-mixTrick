@@ -10,6 +10,7 @@ __all__ = ["handler_admin_silencioso", "cmd_console", "callback_console"]
 
 # A lista também alimenta /console. Aliases públicos nunca entram neste bloqueio.
 ADMIN_COMMANDS = {
+    "seguranca":"Superadmin: exportar alertas de cliques e verificar destino.",
     "conferir":"Conferir coleção por caminho, tags e lista de nomes.",
     "liberar":"Liberar nomes em lote, com revisão: /liberar Nome, Outro.",
     "beta":"Exportar análise interna: /beta 7; superadmin marca /beta teste ID.",

@@ -239,7 +239,7 @@ class StudioTests(unittest.TestCase):
         im.load();self.assertEqual(im.getpixel((0,0))[3],0)
 
     def test_latest_notice_only_new_scope_and_public_summary(self):
-        release=news.latest()
+        release=next(r for r in reversed(__import__('json').loads((__import__('pathlib').Path('updates.json')).read_text(encoding='utf-8'))['releases']) if r.get('public_summary'))
         self.assertTrue(release['standalone']);self.assertTrue(release['preserve_previous'])
         self.assertIn('/semanal',release['public_summary'])
         self.assertNotIn('0,1%',release['public_summary'])

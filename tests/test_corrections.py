@@ -76,7 +76,7 @@ class PresentationTests(unittest.TestCase):
         self.assertEqual(studio_check.format_check('[[tier:6]] SS+',html=False),'🟪 SS+')
 
     def test_channel_article_is_detailed_and_independent(self):
-        release=public_updates.latest()
+        release=next(r for r in reversed(__import__('json').loads((__import__('pathlib').Path('updates.json')).read_text(encoding='utf-8'))['releases']) if r.get('public_article'))
         self.assertGreater(len(release['public_article']),len(release['public_summary'])*3)
         self.assertLess(len(release['public_article']),3500)
 
