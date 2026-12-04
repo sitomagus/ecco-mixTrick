@@ -17,7 +17,7 @@ async def preview(msg,ident,body):
 async def command(update,ctx):
     if not admin(update.effective_user.id,'textos'):return
     if update.callback_query:await update.callback_query.answer()
-    r=latest();body=r.get('public_summary') or '🫧 <b>Novidades do Ecco-Mix</b>\n\nConfira os detalhes no canal oficial: @eccomixclub.'
+    r=latest();body=r.get('public_article') or r.get('public_summary') or '🫧 <b>Novidades do Ecco-Mix</b>\n\nConfira os detalhes no canal oficial: @eccomixclub.'
     with tx() as cur:
         cur.execute("INSERT INTO public_drafts(release,owner,body) VALUES(%s,%s,%s) RETURNING id",(r['id'],update.effective_user.id,body));ident=cur.fetchone()[0]
     await preview(update.effective_message,ident,body)
@@ -53,7 +53,7 @@ async def edit_text(update,ctx):
         ctx.user_data.pop('public_edit',None);await msg.reply_text('Edição cancelada; rascunho anterior mantido.');raise ApplicationHandlerStop
     if (msg.text or '').startswith('/'):return
     body=msg.text_html
-    if len(body)>3500:await msg.reply_text('Resuma para até 3.500 caracteres com formatação.');raise ApplicationHandlerStop
+    if len(body)>3500:await msg.reply_text('O Telegram aceita este post em até 3.500 caracteres com formatação. Ajuste o texto e envie novamente.');raise ApplicationHandlerStop
     with tx() as cur:
         cur.execute("UPDATE public_drafts SET body=%s WHERE id=%s AND owner=%s AND status='draft' RETURNING id",(body,ident,update.effective_user.id))
         if not cur.fetchone():raise ValueError('Prévia encerrada. Abra /publicar novamente.')

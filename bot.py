@@ -188,17 +188,16 @@ TEXTOS_PADRAO = {
         "🎲 Álbum {pagina}/{paginas}"
     ),
     "vitrine_texto": (
-        "🪟 <b>Vitrine de {apelido}</b>\n"
-        "Progresso pessoal em mixes. Vender ou trocar não reduz o marco; cada ID premia uma vez.\n\n"
+        "🪟 <b>Vitrine de {apelido}</b> · cativeiro\n"
+        "Cartas da coleção que atingiram o marco do tier. O bônus é único por carta e jogador e depende das obtenções em mixes.\n\n"
         "{itens}\n\n"
-        "💠 {total} versões com progresso · 🌿 {mixes} mixes disponíveis\n"
+        "💠 {total} carta(s) na Vitrine · 🌿 {mixes} mixes disponíveis\n"
         "🧭 Página {pagina}/{paginas}"
     ),
     "vitrine_vazia": (
-        "💧 Faça mixes para começar seu progresso por carta.\n"
-        "T1: 50 (+5 mixes) · T2: 40 (+7) · T3: 35 (+9)\n"
-        "T4: 30 (+12) · T5: 10 (+15) · SS+: primeira obtenção em mix (+50).\n"
-        "Só obtenções registradas em mixes contam. Unitários seguem T1; eventos ficam fora."
+        "💧 Nenhuma carta da coleção atingiu o marco ainda.\n"
+        "🩵 T1: 50 · 🩷 T2: 40 · 💚 T3: 35 · 🧡 T4: 30 · ❤️ T5: 10 · 🟪 SS+: 1.\n"
+        "Trocas e compras também aparecem aqui ao atingir o marco; o bônus conta apenas obtenções em mixes."
     ),
     "vitrine_recompensa": "• #{carta_id} {carta} · {tier} · {marco} · 🌿 +{recompensa} mixes bônus",
     "carta_texto": (
@@ -1019,6 +1018,13 @@ def iniciar_banco():
         cur.execute("INSERT INTO config_textos(chave,valor) SELECT 'backup_beta_v2_'||chave,valor FROM config_textos WHERE chave=ANY(%s) ON CONFLICT DO NOTHING",(keys,))
         cur.execute('DELETE FROM config_textos WHERE chave=ANY(%s)',(keys,))
         cur.execute("INSERT INTO bot_migrations(versao) VALUES('beta_public_texts_v2')")
+
+    cur.execute("SELECT 1 FROM bot_migrations WHERE versao='vitrine_display_stock_v3'")
+    if not cur.fetchone():
+        keys=['vitrine_texto','vitrine_vazia']
+        cur.execute("INSERT INTO config_textos(chave,valor) SELECT 'backup_vitrine_v3_'||chave,valor FROM config_textos WHERE chave=ANY(%s) ON CONFLICT DO NOTHING",(keys,))
+        cur.execute('DELETE FROM config_textos WHERE chave=ANY(%s)',(keys,))
+        cur.execute("INSERT INTO bot_migrations(versao) VALUES('vitrine_display_stock_v3')")
 
     from handlers.tier_rules import create_schema
     create_schema(cur)

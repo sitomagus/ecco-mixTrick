@@ -44,3 +44,14 @@ Vitrine: contam somente obtenções em mixes registradas a partir desta versão.
 O relatório exclui contas marcadas como teste e inclui versão da regra, entradas/saídas de moedas e mixes, tiers obtidos, compras, rerolls, transferências e interesse em wishlist. O tempo de espera é parcial, apenas para interesses e drops observados no período. Nunca representa um histórico anterior à instrumentação.
 
 Cobrança de VIP, pacotes de mixes pagos e preços em dinheiro continuam pendentes. Esta versão não os anuncia como disponíveis. A ativação musical continua documentada em `ATIVAR-MUSICA.md`.
+
+
+## Correções de abertura e reset completo
+
+`/semanal` prefere o HTML/Canvas; quando não há Chromium funcional no servidor, usa os assets oficiais `assets/weekly-background.png` e `assets/weekly-out.png` para compor as mesmas ofertas. Nenhuma compra é refeita por falha de imagem. Seleções vazias podem ser geradas quando o catálogo ganhar cartas elegíveis.
+
+A Vitrine lista o inventário que atingiu os cortes, inclusive estoque antigo e adquirido por troca. O bônus continua dependendo exclusivamente do histórico pessoal em mixes; essa exibição não cria recompensas.
+
+`/deleteall` agora pede confirmação temporária e zera a economia de todos: inventários, mixes, EccoCoins, XP, wishlist/curtidas, conquistas, ofertas, VIP de teste e negociações. Os rankings que derivam de inventário/XP zeram junto. Mantém catálogo, contas, apelidos, cargos e vínculos musicais. O registro de reposição fica no dia atual, impedindo receber mixes imediatamente ao consultar; a reposição retorna no próximo dia. Registros contábeis e comprovantes de bônus de eventos já entregues são mantidos para auditoria e para impedir reentrega automática. O código deste reset não deve ser executado em produção para testar a implementação.
+
+O campo `public_article` de cada release é o texto detalhado para `/publicar`; `public_summary` é somente o aviso curto do jogador. A aprovação no botão continua obrigatória.

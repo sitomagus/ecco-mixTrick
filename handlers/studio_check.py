@@ -5,6 +5,18 @@ from telegram import InlineKeyboardButton as B,InlineKeyboardMarkup as K
 from .beta_common import S,tx,catalog,admin
 from .beta_rules import VERSION,SS_CHANCE,WEIGHTS
 
+def tier_icon(tier):
+    from .emoji_rules import BASIC_TIERS
+    icon=S['obter_emoji_tier'](tier)
+    match=re.search(r'emoji-id=["\'](\d+)["\']',icon)
+    basic=BASIC_TIERS[tier]
+    return f'<tg-emoji emoji-id="{match[1]}">{basic}</tg-emoji>' if match else basic
+
+def format_check(text,html=True):
+    from .emoji_rules import BASIC_TIERS
+    text=escape(text) if html else text
+    return re.sub(r'\[\[tier:([1-6])\]\]',lambda m:tier_icon(int(m[1])) if html else BASIC_TIERS[int(m[1])],text)
+
 def norm(s):return s.casefold().replace('æ','ae').strip().lstrip('#')
 
 def argument_text(update,ctx):
@@ -29,7 +41,7 @@ def check(text):
         c=values[0];existing.add(norm(c['name']));found={v['tier'] for v in values};expected=set(range(1,7)) if c['usa_tiers'] and not c['event_id'] else {1}
         missing=expected-found if c['usa_tiers'] else (set() if values else {1})
         tagtext=', '.join('#'+t for t in sorted({t for v in values for t in v['tags']})) or 'sem tags'
-        foundtext=' '.join(f"{S['texto_limpo_botao'](S['obter_emoji_tier'](v['tier']))} T{v['tier']} #{v['id']}" for v in values)
+        foundtext=' '.join(f"[[tier:{v['tier']}]] T{v['tier']} #{v['id']}" for v in values)
         out.append(f"{c['name']} · {' / '.join(x for x in (c['category'],c['sub'],c['group']) if x)}\n{tagtext}\n{foundtext}\n"+('Falta: '+', '.join('SS+' if t==6 else f'T{t}' for t in sorted(missing)) if missing else 'Completo'))
     if names:
         requested=[x.strip() for x in re.split(r'[,;\n]+',names[0]) if x.strip()]
@@ -48,11 +60,11 @@ async def command(update,ctx):
 async def page(msg,results,n):
     n=max(0,min(n,max(0,(len(results)-1)//4)))
     # Corpo detalhado também é exportável, sem truncar coleções grandes.
-    text='🧭 <b>Conferência do catálogo</b>\n\n'+escape('\n\n'.join(results[n*4:n*4+4]) or 'Nenhum nome encontrado.')+f'\n\nPágina {n+1}/{max(1,(len(results)+3)//4)}'
+    text='🧭 <b>Conferência do catálogo</b>\n\n'+format_check('\n\n'.join(results[n*4:n*4+4]) or 'Nenhum nome encontrado.')+f'\n\nPágina {n+1}/{max(1,(len(results)+3)//4)}'
     keys=[]
     if n:keys.append(B('⬅️',callback_data=f'check|{n-1}'))
     if (n+1)*4<len(results):keys.append(B('➡️',callback_data=f'check|{n+1}'))
-    markup=K([keys,[B('📄 Exportar lista',callback_data='check|export')]])
+    markup=K(([keys] if keys else [])+[[B('📄 Exportar lista',callback_data='check|export')]])
     if getattr(msg,'from_user',None) and msg.from_user.is_bot:await msg.edit_text(text,parse_mode='HTML',reply_markup=markup)
     else:await msg.reply_text(text,parse_mode='HTML',reply_markup=markup)
 
@@ -60,7 +72,7 @@ async def callback(update,ctx):
     if not admin(update.effective_user.id,'cartas'):return
     q=update.callback_query;await q.answer();r=ctx.user_data.get('studio_check')
     if r is None:raise ValueError('Abra /conferir novamente.')
-    if q.data.endswith('export'):await q.message.reply_document(io.BytesIO('\n\n'.join(r).encode()),filename='conferencia-catalogo.txt')
+    if q.data.endswith('export'):await q.message.reply_document(io.BytesIO(format_check('\n\n'.join(r),html=False).encode()),filename='conferencia-catalogo.txt')
     else:await page(q.message,r,int(q.data.split('|')[1]))
 
 async def release_names(update,ctx):

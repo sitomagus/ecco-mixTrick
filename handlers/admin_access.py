@@ -46,7 +46,7 @@ ADMIN_COMMANDS = {
     "addadm": "Adicionar admin por ID/resposta; só superadmins.",
     "addeditor": "Adicionar editor por ID/resposta; só superadmins.",
     "remadm": "Retirar cargo da equipe por ID; só superadmins.",
-    "deleteall": "Zerar inventários com confirmação; só superadmins.",
+    "deleteall": "Zerar inventários, mixes, moedas, XP e rankings com confirmação; só superadmins.",
 }
 _ADMIN_CALLBACK_PREFIXES = (
     "betastudio|", "check|", "releasenames|", "newsedit|", "newspost|", "newsreview|", "studio_menu", "studio_go|", "studio_ui|", "catmgr|", "wiz_", "ed_",

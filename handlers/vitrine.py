@@ -103,12 +103,17 @@ def _texto_recompensas_vitrine(conquistas: list[dict]) -> str:
 
 
 def _listar_cartas_vitrine(cur, user_id: int):
-    cur.execute("""SELECT c.id,c.nome,c.tier,COALESCE((SELECT SUM(i.quantidade) FROM inventario i
-       WHERE i.user_id=%s AND i.carta_id=c.id),0),COALESCE(v.recompensa_mixes,0),
-       ecco_usa_tiers(c.categoria_id,c.subcategoria_id,c.subsubcategoria_id,c.nome,c.event_id),o.quantidade
-       FROM beta_obtencoes o JOIN cartas c ON c.id=o.carta_id LEFT JOIN conquistas_vitrine_mixes v
-       ON v.user_id=o.user_id AND v.carta_id=o.carta_id
-       WHERE o.user_id=%s AND c.event_id IS NULL ORDER BY c.nome,c.tier,c.id""",(user_id,user_id))
+    cur.execute("""SELECT c.id,c.nome,c.tier,SUM(i.quantidade),COALESCE(v.recompensa_mixes,0),
+       ecco_usa_tiers(c.categoria_id,c.subcategoria_id,c.subsubcategoria_id,c.nome,c.event_id),COALESCE(o.quantidade,0)
+       FROM inventario i JOIN cartas c ON c.id=i.carta_id
+       LEFT JOIN conquistas_vitrine_mixes v ON v.user_id=i.user_id AND v.carta_id=c.id
+       LEFT JOIN beta_obtencoes o ON o.user_id=i.user_id AND o.carta_id=c.id
+       WHERE i.user_id=%s AND c.event_id IS NULL
+       GROUP BY c.id,c.nome,c.tier,c.categoria_id,c.subcategoria_id,c.subsubcategoria_id,c.event_id,v.recompensa_mixes,o.quantidade
+       HAVING SUM(i.quantidade)>=CASE WHEN NOT ecco_usa_tiers(c.categoria_id,c.subcategoria_id,c.subsubcategoria_id,c.nome,c.event_id) THEN 50
+           WHEN c.tier=1 THEN 50 WHEN c.tier=2 THEN 40 WHEN c.tier=3 THEN 35
+           WHEN c.tier=4 THEN 30 WHEN c.tier=5 THEN 10 WHEN c.tier=6 THEN 1 END
+       ORDER BY c.tier DESC,SUM(i.quantidade) DESC,c.nome,c.id""",(user_id,))
     return cur.fetchall()
 
 
@@ -140,8 +145,7 @@ async def _mostrar_vitrine(target, context, user_id: int, page: int = 0):
             bonus = f" · 🌿 +{int(recompensa_mixes)} mixes" if int(recompensa_mixes or 0) else ""
             linhas.append(
                 f"{emoji} <code>#{carta_id}</code> <b>{esc(nome)}</b> · "
-                f"{esc(nome_tier)} · <b>{int(quantidade)}x</b> no inventário\n"
-                f"Mixes: {progresso}/{1 if tier_exibido==6 else CORTES_VITRINE[tier_exibido]} obtenções{bonus}"
+                f"{esc(nome_tier)} · <b>{int(quantidade)}x</b>{bonus}"
             )
         itens_texto = "\n".join(linhas)
     else:

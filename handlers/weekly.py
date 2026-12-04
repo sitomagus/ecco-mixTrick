@@ -1,5 +1,5 @@
 """Ofertas individuais persistentes; compra única e reroll transacional."""
-import asyncio,base64,io,json,secrets
+import asyncio,base64,io,json,secrets,logging
 from datetime import datetime
 from pathlib import Path
 from html import escape
@@ -16,10 +16,11 @@ def get_set(uid):
     with tx() as cur:
         lock_users(cur,uid)
         cur.execute('SELECT offers FROM weekly_sets WHERE user_id=%s AND week=%s',(uid,week));row=cur.fetchone()
-        if row:return week,decode(row[0])
+        if row and decode(row[0]):return week,decode(row[0])
         data=offers(catalog(cur,True))
+        if not data:return week,[]
         for c in data:c.update(bought=False,token=secrets.token_hex(4))
-        cur.execute('INSERT INTO weekly_sets(user_id,week,offers) VALUES(%s,%s,%s::jsonb)',(uid,week,json.dumps(data)))
+        cur.execute('INSERT INTO weekly_sets(user_id,week,offers) VALUES(%s,%s,%s::jsonb) ON CONFLICT(user_id,week) DO UPDATE SET offers=EXCLUDED.offers',(uid,week,json.dumps(data)))
         event(cur,uid,'weekly_offers',week=week,offers=[{'id':c['id'],'tier':c['effective_tier'],'price':c['price']} for c in data])
         return week,data
 
@@ -45,8 +46,14 @@ async def show(target,ctx,uid):
     if not data:
         await target.reply_text('Ainda não há ofertas públicas suficientes. A loja renova na segunda-feira, à meia-noite de São Paulo.');return
     from music.runtime import render
-    cards=[{'art':await art(ctx.bot,c),'frame':TRANSPARENT} for c in data]
-    png=await render({'cards':cards,'sold':[i+1 for i,c in enumerate(data) if c['bought']]},template=ROOT/'assets/templates/weekly.html')
+    arts=await asyncio.gather(*(art(ctx.bot,c) for c in data))
+    image_data={'cards':[{'art':raw,'frame':TRANSPARENT} for raw in arts],
+                'sold':[i+1 for i,c in enumerate(data) if c['bought']]}
+    try:png=await render(image_data,template=ROOT/'assets/templates/weekly.html')
+    except Exception as error:
+        logging.getLogger(__name__).warning('Render semanal indisponível; usando composição oficial de reserva (%s)',type(error).__name__)
+        from .weekly_render import render_fallback
+        png=await asyncio.to_thread(render_fallback,image_data)
     lines=['🛍️ <b>Seleção da semana</b>',f'Semana de {week} · ofertas pessoais','']
     buttons=[]
     for i,c in enumerate(data):

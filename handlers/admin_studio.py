@@ -95,7 +95,7 @@ def _studio_teclado(page: int, user_id: int) -> InlineKeyboardMarkup:
             botoes.append([InlineKeyboardButton("🚫 Banimentos", callback_data="studio_ui|ban")])
         row=[]
         if tem_permissao(user_id,"giros"): row.append(InlineKeyboardButton("🎲 Dar mixes", callback_data="studio_ui|help_dargiros"))
-        if user_id in SUPER_ADMINS: row.append(InlineKeyboardButton("🧹 Zerar inventários", callback_data="studio_ui|help_deleteall"))
+        if user_id in SUPER_ADMINS: row.append(InlineKeyboardButton("🧹 Zerar economia", callback_data="studio_ui|help_deleteall"))
         if row: botoes.append(row)
     if page == 2:
         botoes.append([InlineKeyboardButton('📊 Análise da beta',callback_data='betastudio|report'),InlineKeyboardButton('📣 Prévia para o canal',callback_data='betastudio|news')])
@@ -355,7 +355,7 @@ async def _mostrar_permissoes_equipe(q, user_id: int):
     for key,label in PERMISSOES_EQUIPE.items():
         buttons.append([InlineKeyboardButton(("✅ " if key in enabled else "▫️ ")+label,callback_data=f"studio_ui|perm|{user_id}|{key}")])
     buttons.append([InlineKeyboardButton("🗑 Remover da equipe",callback_data=f"studio_ui|perm|{user_id}|remove")])
-    buttons.append([InlineKeyboardButton("🔒 Delegar equipe e zerar inventários: exclusivo do superadministrador",callback_data="studio_ui|noop")])
+    buttons.append([InlineKeyboardButton("🔒 Delegar equipe e zerar economia: exclusivo do superadministrador",callback_data="studio_ui|noop")])
     buttons.append([InlineKeyboardButton("⬅️ Voltar à equipe",callback_data="studio_ui|admins|0")])
     await q.answer(); await q.edit_message_text(f"⚙️ <b>Permissões de <code>{user_id}</code></b>\nFunção atual: <b>{esc(role)}</b>\nToque para alternar a função ou uma permissão.",reply_markup=InlineKeyboardMarkup(buttons),parse_mode="HTML")
 
@@ -438,7 +438,7 @@ async def cmd_studio_help(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "• /editsub <code>ID | NovoNome</code> — Atalho para renomear subcategoria\n\n"
         "<b>Mixes & Equipe:</b>\n"
         "• /darmixes <code>qtd</code> (respondendo a alguém) ou <code>ID qtd</code>\n"
-        "• /deleteall — Zerar as cartas obtidas por todos (com confirmação)\n"
+        "• /deleteall — Zerar economia e rankings de todos (com confirmação)\n"
         "• /addadm <code>ID</code> (ou responda a alguém) — Adicionar admin\n"
         "• /remadm <code>ID</code> — Remover admin"
     )
@@ -675,43 +675,37 @@ async def cmd_del_carta(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text("Carta não encontrada.")
 
 async def cmd_deleteall(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if update.effective_user.id not in SUPER_ADMINS:
-        await update.effective_message.reply_text("Somente o administrador principal pode zerar o histórico de cartas de todos.")
-        return
-    teclado = InlineKeyboardMarkup([
-        [
-            InlineKeyboardButton("🗑️ Apagar coleções de todos", callback_data="deleteall|confirm"),
-            InlineKeyboardButton("Cancelar", callback_data="deleteall|cancel"),
-        ]
-    ])
+    if update.effective_user.id not in SUPER_ADMINS:return
+    import secrets,time
+    token=secrets.token_hex(10)
+    context.user_data['economy_reset_quote']=(token,time.monotonic()+600)
     await update.effective_message.reply_text(
-        "⚠️ Isso vai zerar as cartas obtidas por todos e cancelar as trocas pendentes. As cartas cadastradas e os giros permanecem. Confirmar?",
-        reply_markup=teclado,
-    )
+        "⚠️ <b>Zerar a economia de TODOS os jogadores?</b>\n\n"
+        "Apaga inventários, EccoCoins, mixes, XP, wishlist/curtidas, conquistas da Vitrine, ofertas semanais, VIP de teste e negociações. Os rankings de coleção e XP zeram junto.\n\n"
+        "O catálogo, as contas, os apelidos, os perfis musicais e os cargos da equipe permanecem. A reposição diária volta na próxima meia-noite de São Paulo.\n\n"
+        "Essa ação não pode ser desfeita pelo bot. A confirmação vale dez minutos.",parse_mode='HTML',
+        reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton('🗑️ Confirmar reset completo',callback_data='deleteall|confirm|'+token)],
+        [InlineKeyboardButton('Cancelar',callback_data='deleteall|cancel')]]))
 
 async def callback_deleteall(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    query = update.callback_query
-    if query.from_user.id not in SUPER_ADMINS:
-        await query.answer("Somente o administrador principal pode zerar o histórico de cartas de todos.", show_alert=True)
-        return
-    if query.data == "deleteall|cancel":
-        await query.answer("Cancelado.")
-        await query.edit_message_text("Operação cancelada; as coleções continuam intactas.")
-        return
-
-    conn = get_db()
-    cur = conn.cursor()
-    cur.execute("DELETE FROM inventario")
-    apagados = cur.rowcount
-    cur.execute("DELETE FROM trocas WHERE status = 'pendente'")
-    trocas_canceladas = cur.rowcount
-    conn.commit()
-    cur.close()
-    conn.close()
-    await query.answer("Coleções zeradas.")
-    await query.edit_message_text(
-        f"✅ Coleções zeradas: {apagados} registros de inventário removidos e {trocas_canceladas} trocas pendentes canceladas. As cartas cadastradas continuam no catálogo."
-    )
+    query=update.callback_query
+    if query.from_user.id not in SUPER_ADMINS:return
+    if query.data=='deleteall|cancel':
+        context.user_data.pop('economy_reset_quote',None)
+        await query.answer('Cancelado.');await query.edit_message_text('Reset cancelado; nenhum saldo ou inventário foi alterado.');return
+    import secrets,time
+    quote=context.user_data.pop('economy_reset_quote',None)
+    parts=query.data.split('|')
+    if not quote or len(parts)!=3 or not secrets.compare_digest(parts[2],quote[0]) or time.monotonic()>quote[1]:
+        await query.answer('Confirmação antiga ou expirada. Abra /deleteall novamente.',show_alert=True);return
+    from .economy_reset import reset_economy,clear_sessions
+    await query.answer('Executando reset completo…')
+    try:reset_economy(get_db,_hoje_sao_paulo().isoformat())
+    except Exception:
+        logging.exception('Falha no reset completo')
+        await query.edit_message_text('O reset falhou e foi desfeito. Nenhuma exclusão parcial foi confirmada.');return
+    clear_sessions(context.application)
+    await query.edit_message_text('✅ Economia zerada: inventários, mixes, EccoCoins, XP, conquistas, ofertas e negociações. Rankings de coleção e XP zerados. Catálogo, contas e equipe preservados. A reposição diária retorna à meia-noite de São Paulo.')
 
 async def cmd_moverartista(update: Update, context: ContextTypes.DEFAULT_TYPE):
     msg = update.effective_message

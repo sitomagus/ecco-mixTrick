@@ -160,7 +160,7 @@ O destino também pode ser ID ou apelido. Há botões de quantidades e opção d
 
 <blockquote>Os mixes diários são repostos à meia-noite de São Paulo e acumulam.</blockquote>
 
-/deleteall zera os inventários de todos e exige confirmação de superadmin. Essa ação é diferente de excluir uma conta individual.
+/deleteall zera inventários, mixes, EccoCoins, XP, conquistas, ofertas e negociações de todos, com confirmação temporária de superadmin. Os rankings de coleção e XP zeram junto; catálogo e contas permanecem. Essa ação é diferente de excluir uma conta individual.
 
 🧭 Equipe 15/19""",
     """🧹 <b>Excluir uma conta de teste</b>
@@ -208,15 +208,28 @@ Mesmo banco? Os perfis musicais antigos são reaproveitados.</blockquote>
 ]
 
 INFOADMIN_PAGES.extend([
-    """🧭 <b>Conferir coleções grandes</b>
+    """🧭 <b>Conferir uma coleção</b>
 
-Use /conferir Genshin para listar os caminhos, tags, IDs e tiers presentes e faltantes. Há páginas e exportação completa.
+<code>/conferir Genshin Impact</code>
+Lista os nomes já cadastrados nessa coleção, com tags, IDs e tiers presentes e faltantes.
 
-<code>/conferir Genshin #Liyue | Zhongli, Xiao, Hu Tao</code>
+<code>/conferir Genshin Impact #Liyue</code>
+Mostra somente cartas que já têm essa tag.
 
-A lista também aceita nomes em várias linhas. O filtro considera as tags cadastradas: ‘não cadastrado’ significa não encontrado nesse recorte. /liberar Nome, Outro mostra os caminhos antes de desprivar em lote.
+<code>/conferir Genshin Impact #Liyue | Zhongli, Xiao, Hu Tao</code>
+Compara essa lista com o recorte do banco. Use <b>| antes dos nomes</b> e separe cada nome por <b>vírgula ou uma linha</b>; espaços fazem parte de nomes como Hu Tao.
 
-O atalho /criar Teste, Project Sekai, 1 #VirtualSinger inicia o envio de imagens em sequência. O próximo tier e emoji aparecem no pedido; /cancelar encerra.""",
+‘Não cadastrado’ significa não encontrado nesse filtro: tire #Liyue para procurar também os nomes sem a tag. Use as setas ou Exportar lista.""",
+    """⚡ <b>Cadastro e liberação em lote</b>
+
+<code>/criar Teste, Project Sekai, 1 #VirtualSinger</code>
+Inicia o cadastro contínuo pelo tier informado. Envie as fotos; o bot indica o próximo tier e seu ícone. Na legenda, + #LeoNeed personaliza só aquela versão.
+
+<blockquote>/refazerfoto corrige a última mídia.
+/cancelar encerra o fluxo.</blockquote>
+
+<code>/liberar Zhongli, Xiao</code>
+Mostra um arquivo com os caminhos encontrados antes da confirmação para desprivar os nomes. Essa ação não cadastra nem altera tags.""",
     """📊 <b>Análise da beta</b>
 
 Studio → Análise da beta ou /beta 7 exporta um ZIP interno com resumo e registros do período. Aceita de 1 a 90 dias.
@@ -226,7 +239,7 @@ Studio → Análise da beta ou /beta 7 exporta um ZIP interno com resumo e regis
 O registro começa nesta versão: não reconstrói a origem do estoque antigo. O ranking segue o inventário; a Vitrine conta apenas obtenções pessoais em mixes. /vipbeta ID dias ativa somente testes de três rerolls por ciclo, sem pagamentos.""",
     """📣 <b>Revisar e publicar novidades</b>
 
-/publicar cria uma prévia particular do resumo desta versão. Use Editar texto e envie a mensagem completa com a formatação e os emojis desejados. Revise a nova prévia e só então toque em Publicar no canal oficial.
+/publicar cria uma prévia particular do artigo detalhado desta versão. O resumo curto fica só em /novidades e no aviso privado dos jogadores. Use Editar texto e envie a mensagem completa com a formatação e os emojis desejados. Revise a nova prévia e só então toque em Publicar no canal oficial.
 
 <blockquote>O bot precisa ser administrador de @eccomixclub com permissão para postar. Nenhum post é enviado automaticamente ao canal.</blockquote>
 
