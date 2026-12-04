@@ -104,7 +104,7 @@ TEXTOS_PADRAO = {
         "• /catalogo ou /cartas — Explorar as cartas cadastradas\n"
         "• /carta <code>ID ou nome</code> — Consultar uma carta\n"
         "• /artista <code>nome</code> — Ver o progresso de um artista/personagem\n"
-        "• /colecao — Ver seu inventário agrupado\n"
+        "• /colecao [nome] — Ver seu inventário ou filtrar por categoria, subcategoria ou sub-subcategoria\n"
         "• /vitrine — Ver a Vitrine (seu cativeiro de cartas acumuladas)\n\n"
         "🏷️ <b>Tags e rankings</b>\n"
         "• /tag <code>nome</code> — Explorar uma tag\n"
@@ -135,7 +135,7 @@ TEXTOS_PADRAO = {
     "info_cartas": (
         "🎴 <b>Cartas e coleção</b>\n\n"
         "Use /colecao para ver suas cartas e o total de cópias. Para consultar uma carta específica, use /carta com o nome ou o ID.\n\n"
-        "Explore cartas com /tag ou filtre sua coleção por tag com /col.\n\n"
+        "Use /colecao com o nome da categoria, subcategoria ou sub-subcategoria para filtrar suas cartas. Para tags, use /col nome ou /col #nome; /tag abre as opções da tag.\n\n"
         "Na coleção, os símbolos mostram seu progresso por artista ou personagem:\n\n"
         "<blockquote>✴️ Você tem uma carta SS+ deste artista ou personagem.\n"
         "❇️ Você já tem todas as versões cadastradas.\n"

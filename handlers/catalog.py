@@ -1,5 +1,11 @@
 """Handlers desta área. Serviços comuns são ligados por bot.py no startup."""
 from __future__ import annotations
+import unicodedata
+
+
+def _normalizar_nome_colecao(nome):
+    nome = nome.casefold().replace("æ", "ae").replace("œ", "oe")
+    return "".join(c for c in unicodedata.normalize("NFKD", nome) if not unicodedata.combining(c))
 
 def bind_namespace(namespace):
     """Disponibiliza os helpers compartilhados do ponto de entrada."""
@@ -411,13 +417,44 @@ async def cmd_colecao(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     verificar_usuario(user.id, user.username)
-    tag_name = " ".join(context.args).strip() if context.args else None
-    await _mostrar_colecao(msg, user.id, user.username, 0, tag_name=tag_name, callback_prefix="col")
+    termo = " ".join(context.args or []).strip()
+    comando = (msg.text or "").split()[0].split("@")[0].lower()
+    if comando == "/col":
+        if not termo.lstrip("#").strip():
+            await msg.reply_text("Use /col nome-da-tag ou /col #nome-da-tag.")
+            return
+        await _mostrar_colecao(msg, user.id, user.username, tag_name=termo.lstrip("#").strip(), callback_prefix="col")
+    else:
+        await _mostrar_colecao(msg, user.id, user.username, location_name=termo or None)
 
-async def _mostrar_colecao(target, user_id: int, username: str | None = None, page: int = 0, tag_name: str | None = None, callback_prefix: str = "colecao"):
+async def _mostrar_colecao(target, user_id: int, username: str | None = None, page: int = 0, tag_name: str | None = None, callback_prefix: str = "colecao", location_name=None, scope=None):
     conn = get_db()
     cur = conn.cursor()
+    local_nome = None
+    if location_name or scope:
+        cur.execute("""
+            SELECT 'cat', id, nome FROM categorias
+            UNION ALL SELECT 'sub', id, nome FROM subcategorias
+            UNION ALL SELECT 'subsub', id, nome FROM subsubcategorias
+        """)
+        locais = cur.fetchall()
+        encontrados = [r for r in locais if (r[0], r[1]) == scope] if scope else [
+            r for r in locais if _normalizar_nome_colecao(r[2]) == _normalizar_nome_colecao(location_name)
+        ]
+        if len(encontrados) != 1:
+            cur.close(); conn.close()
+            texto = "Não encontrei essa coleção. Use o nome de uma categoria, subcategoria ou sub-subcategoria. Para tags, use /col nome-da-tag."
+            if encontrados:
+                texto = "Há mais de uma coleção com esse nome. Peça à equipe para diferenciar os nomes das coleções."
+            if hasattr(target, "edit_message_text"):
+                await target.answer(texto, show_alert=True)
+            else:
+                await target.reply_text(texto)
+            return
+        nivel, local_id, local_nome = encontrados[0]
+        scope = (nivel, local_id)
     if tag_name:
+        tag_name = tag_name.lstrip("#").strip()
         cur.execute("""
             SELECT c.id, c.nome, c.tier, SUM(i.quantidade), c.categoria_id,
                    c.subcategoria_id, c.subsubcategoria_id, c.event_id,
@@ -445,6 +482,9 @@ async def _mostrar_colecao(target, user_id: int, username: str | None = None, pa
             ORDER BY c.id
         """, (user_id,))
     rows = cur.fetchall()
+    if scope:
+        coluna = {"cat": 4, "sub": 5, "subsub": 6}[scope[0]]
+        rows = [row for row in rows if row[coluna] == scope[1]]
     cur.execute("""
         SELECT c.nome, c.categoria_id, c.subcategoria_id, c.subsubcategoria_id,
                c.event_id, cat.usa_tiers, c.tier, (i.carta_id IS NOT NULL)
@@ -508,7 +548,7 @@ async def _mostrar_colecao(target, user_id: int, username: str | None = None, pa
         if not item_lines:
             item_lines = ["Ainda não há cartas nesta coleção.", "Use /mixar para encontrar sua primeira carta!"]
 
-        titulo = f"Álbum #{esc(tag_name)}" if tag_name else f"Álbum de {esc(apelido)}"
+        titulo = f"Tag #{esc(tag_name)}" if tag_name else (f"Coleção {esc(local_nome)}" if local_nome else f"Coleção de {esc(apelido)}")
         text = renderizar_template(
             obter_texto_publico("colecao_texto"),
             titulo=titulo,
@@ -543,6 +583,8 @@ async def _mostrar_colecao(target, user_id: int, username: str | None = None, pa
     if pages > 1:
         nav = []
         tag_arg = f"|{tag_name}" if tag_name else ""
+        if scope:
+            tag_arg = f"|{scope[0]}|{scope[1]}"
         if page:
             nav.append(InlineKeyboardButton("⬅️ Anterior", callback_data=f"{callback_prefix}|{page-1}|{user_id}{tag_arg}"))
         nav.append(InlineKeyboardButton(f"{page+1}/{pages}", callback_data=f"{callback_prefix}|noop"))
@@ -576,7 +618,8 @@ async def callback_colecao(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_id=int(p[2])
     if q.from_user.id!=user_id:
         await q.answer("Abra /colecao para ver sua coleção.",show_alert=True); return
-    await q.answer(); await _mostrar_colecao(q,user_id,q.from_user.username,int(p[1]))
+    scope = (p[3], int(p[4])) if len(p) == 5 else None
+    await q.answer(); await _mostrar_colecao(q,user_id,q.from_user.username,int(p[1]),scope=scope)
 
 async def callback_col_tag(update: Update, context: ContextTypes.DEFAULT_TYPE):
     q=update.callback_query; p=q.data.split("|")
