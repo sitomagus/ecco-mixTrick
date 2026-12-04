@@ -207,6 +207,9 @@ async def callback_wishlist(update: Update, context: ContextTypes.DEFAULT_TYPE):
         cur = conn.cursor()
         if acao == "add":
             cur.execute("INSERT INTO wishlists (user_id, carta_id) VALUES (%s, %s) ON CONFLICT DO NOTHING", (query.from_user.id, carta_id))
+            if cur.rowcount:
+                from handlers.beta_store import event
+                event(cur,query.from_user.id,'wishlist_interest',card=carta_id)
         else:
             cur.execute("DELETE FROM wishlists WHERE user_id = %s AND carta_id = %s", (query.from_user.id, carta_id))
         conn.commit()
@@ -439,6 +442,8 @@ async def callback_carta_busca(update: Update, context: ContextTypes.DEFAULT_TYP
             adicionou_wishlist_auto=cur.rowcount>0
             if adicionou_wishlist_auto:
                 cur.execute("INSERT INTO curtidas_wishlist_auto(user_id,carta_id) VALUES(%s,%s) ON CONFLICT DO NOTHING",(user_id,carta_id))
+            from handlers.beta_store import event
+            event(cur,user_id,"wishlist_interest",card=carta_id)
             curtiu=True
         cur.execute("SELECT COUNT(*),COALESCE(BOOL_OR(user_id=%s),FALSE) FROM carta_curtidas WHERE carta_id=%s",(user_id,carta_id)); total,curtiu=cur.fetchone()
         conn.commit(); cur.close(); conn.close()

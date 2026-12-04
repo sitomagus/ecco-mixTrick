@@ -104,10 +104,6 @@ async def _cmd_criar_carta(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await msg.reply_text("⛔ Você não tem permissão para cadastrar cartas no Studio.")
         return
     imagem = msg.reply_to_message
-    if not imagem or not (imagem.photo or imagem.animation or (imagem.document and (imagem.document.mime_type or "").startswith("image/"))):
-        await msg.reply_text("Responda à foto/GIF com <code>/criar nome, tier #tag</code> para nome já cadastrado, ou <code>/criar nome, categoria, subcategoria, tier #tag</code> para nome novo.", parse_mode="HTML")
-        return
-
     texto_original = " ".join(context.args or []).strip()
     # O + de SS+ pertence ao tier; só o + separado antes das hashtags é delimitador.
     first_tag = texto_original.find('#')
@@ -189,6 +185,11 @@ async def _cmd_criar_carta(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await msg.reply_text(f"⚠️ <b>{esc(local['nome'])}</b> já tem essa carta/tier cadastrada nessa localização (#{duplicada[0]}).", parse_mode="HTML")
         return
 
+    if not imagem or not (imagem.photo or imagem.animation or (imagem.document and (imagem.document.mime_type or '').startswith('image/'))):
+        context.user_data.update(admin_id=user.id,nome_carta=local['nome'],cat_id=local['cat_id'],cat_nome=local['cat_nome'],
+          sub_id=local['sub_id'],sub_nome=local['sub_nome'],subsub_id=local['subsub_id'],subsub_nome=local['subsub_nome'],
+          event_id=None,cadastro_modo='auto',quick_auto=True,quick_create=False,quick_tag_spec=tag_spec,tier_escolhido=tier)
+        return await _pedir_imagem(update,context,tier)
     if imagem.animation:
         raw_id, media_type = imagem.animation.file_id, "animation"
     elif imagem.photo:
@@ -199,11 +200,11 @@ async def _cmd_criar_carta(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "admin_id": user.id, "nome_carta": local["nome"], "cat_id": local["cat_id"],
         "cat_nome": local["cat_nome"], "sub_id": local["sub_id"], "sub_nome": local["sub_nome"],
         "subsub_id": local["subsub_id"], "subsub_nome": local["subsub_nome"], "event_id": None,
-        "raw_file_id": raw_id, "media_type": media_type, "cadastro_modo": "manual",
-        "quick_create": True, "quick_tag_spec": tag_spec,
+        "raw_file_id": raw_id, "media_type": media_type, "cadastro_modo": "auto",
+        "quick_auto": True, "tier_escolhido": tier, "quick_create": False, "quick_tag_spec": tag_spec,
     }
-    contexto_temporario = SimpleNamespace(user_data=dados, bot=context.bot)
-    await _salvar_nova_carta(update, contexto_temporario, tier)
+    context.user_data.update(dados)
+    await _salvar_nova_carta(update, context, tier)
 
 async def cmd_criar_carta(update: Update, context: ContextTypes.DEFAULT_TYPE):
     try:
@@ -1025,7 +1026,13 @@ async def wiz_receber_midia(update: Update, context: ContextTypes.DEFAULT_TYPE):
     msg = update.message
     caption = msg.caption or ""
     try:
-        context.user_data['photo_tag_spec'] = parse_caption_tags(caption)
+        spec=parse_caption_tags(caption)
+        quick=context.user_data.get('quick_tag_spec')
+        if quick:
+            if spec['defaults'] is None:spec['defaults']=quick['defaults']
+            if not caption.strip():spec['extras']=quick['extras']
+            context.user_data.pop('quick_tag_spec',None)
+        context.user_data['photo_tag_spec']=spec
     except ValueError as exc:
         await msg.reply_text(str(exc))
         return ST_MIDIA
@@ -1240,6 +1247,7 @@ async def _salvar_nova_carta(update: Update, context: ContextTypes.DEFAULT_TYPE,
             "Escolha outro nome para continuar nesta localização ou finalize a sessão.",
             reply_markup=teclado_nomes, parse_mode="HTML",
         )
+    context.user_data.pop("quick_auto",None)
     for key in ("nome_carta", "raw_file_id", "media_type"):
         context.user_data.pop(key, None)
     return ST_NOME

@@ -20,6 +20,8 @@ def registrar_conquistas_vitrine(
     obtido_em_mix: bool = False,
 ):
     """Credita mixes bônus uma única vez por versão elegível da carta."""
+    if not obtido_em_mix:
+        return [],0
     params: list = [user_id]
     filtro_cartas = ""
     if carta_ids is not None:
@@ -30,8 +32,8 @@ def registrar_conquistas_vitrine(
         params.append(ids)
 
     cur.execute(f"""
-        SELECT c.id, c.nome, c.tier, SUM(i.quantidade), ecco_usa_tiers(c.categoria_id,c.subcategoria_id,c.subsubcategoria_id,c.nome,c.event_id)
-        FROM inventario i
+        SELECT c.id, c.nome, c.tier, MAX(i.quantidade), ecco_usa_tiers(c.categoria_id,c.subcategoria_id,c.subsubcategoria_id,c.nome,c.event_id)
+        FROM beta_obtencoes i
         JOIN cartas c ON c.id = i.carta_id
         JOIN categorias cat ON cat.id = c.categoria_id
         WHERE i.user_id = %s AND i.quantidade > 0 AND c.event_id IS NULL{filtro_cartas}
@@ -62,6 +64,8 @@ def registrar_conquistas_vitrine(
         """, (user_id, carta_id, tier_vitrine, corte, recompensa))
         registrada = cur.fetchone()
         if registrada:
+            from handlers.beta_store import event
+            event(cur,user_id,'vitrine_bonus',card=carta_id,quantity=int(registrada[0]))
             total_mixes += int(registrada[0])
             novas.append({
                 "carta_id": carta_id,
@@ -99,22 +103,14 @@ def _texto_recompensas_vitrine(conquistas: list[dict]) -> str:
 
 
 def _listar_cartas_vitrine(cur, user_id: int):
-    cur.execute("""
-        SELECT c.id, c.nome, c.tier, SUM(i.quantidade), v.recompensa_mixes, ecco_usa_tiers(c.categoria_id,c.subcategoria_id,c.subsubcategoria_id,c.nome,c.event_id)
-        FROM inventario i
-        JOIN cartas c ON c.id = i.carta_id
-        JOIN categorias cat ON cat.id = c.categoria_id
-        JOIN conquistas_vitrine_mixes v ON v.user_id = i.user_id AND v.carta_id = c.id
-        WHERE i.user_id = %s AND i.quantidade > 0 AND c.event_id IS NULL
-        GROUP BY c.id, c.nome, c.tier, v.recompensa_mixes, ecco_usa_tiers(c.categoria_id,c.subcategoria_id,c.subsubcategoria_id,c.nome,c.event_id)
-        ORDER BY c.tier DESC, c.nome COLLATE "C", c.id
-    """, (user_id,))
-    return [
-        row for row in cur.fetchall()
-        if int(row[3] or 0) >= (
-            1 if row[5] and int(row[2]) == 6 else CORTES_VITRINE.get(int(row[2]) if row[5] else 1, 10**9)
-        )
-    ]
+    cur.execute("""SELECT c.id,c.nome,c.tier,COALESCE((SELECT SUM(i.quantidade) FROM inventario i
+       WHERE i.user_id=%s AND i.carta_id=c.id),0),COALESCE(v.recompensa_mixes,0),
+       ecco_usa_tiers(c.categoria_id,c.subcategoria_id,c.subsubcategoria_id,c.nome,c.event_id),o.quantidade
+       FROM beta_obtencoes o JOIN cartas c ON c.id=o.carta_id LEFT JOIN conquistas_vitrine_mixes v
+       ON v.user_id=o.user_id AND v.carta_id=o.carta_id
+       WHERE o.user_id=%s AND c.event_id IS NULL ORDER BY c.nome,c.tier,c.id""",(user_id,user_id))
+    return cur.fetchall()
+
 
 
 async def _mostrar_vitrine(target, context, user_id: int, page: int = 0):
@@ -137,14 +133,15 @@ async def _mostrar_vitrine(target, context, user_id: int, page: int = 0):
 
     if selecionados:
         linhas = []
-        for carta_id, nome, tier, quantidade, recompensa_mixes, usa_tiers in selecionados:
+        for carta_id, nome, tier, quantidade, recompensa_mixes, usa_tiers, progresso in selecionados:
             tier_exibido = int(tier) if usa_tiers else 1
             emoji = obter_emoji_tier(tier_exibido)
             nome_tier = TIERS_CONFIG[tier_exibido]["curto"] if usa_tiers else "Conjunto unitário"
             bonus = f" · 🌿 +{int(recompensa_mixes)} mixes" if int(recompensa_mixes or 0) else ""
             linhas.append(
                 f"{emoji} <code>#{carta_id}</code> <b>{esc(nome)}</b> · "
-                f"{esc(nome_tier)} · <b>{int(quantidade)}x</b>{bonus}"
+                f"{esc(nome_tier)} · <b>{int(quantidade)}x</b> no inventário\n"
+                f"Mixes: {progresso}/{1 if tier_exibido==6 else CORTES_VITRINE[tier_exibido]} obtenções{bonus}"
             )
         itens_texto = "\n".join(linhas)
     else:

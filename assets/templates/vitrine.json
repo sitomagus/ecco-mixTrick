@@ -1,0 +1,36 @@
+{
+  "rows": [
+    {
+      "tier": "Tier 1",
+      "mark": "50 cópias",
+      "reward": "5 mixes"
+    },
+    {
+      "tier": "Tier 2",
+      "mark": "40 cópias",
+      "reward": "7 mixes"
+    },
+    {
+      "tier": "Tier 3",
+      "mark": "35 cópias",
+      "reward": "9 mixes"
+    },
+    {
+      "tier": "Tier 4",
+      "mark": "30 cópias",
+      "reward": "12 mixes"
+    },
+    {
+      "tier": "Tier 5",
+      "mark": "10 cópias",
+      "reward": "15 mixes"
+    },
+    {
+      "tier": "SS+",
+      "mark": "1ª obtenção",
+      "reward": "50 mixes"
+    }
+  ],
+  "note": "Contam apenas cópias obtidas em mixes.",
+  "once": "Um bônus por carta e jogador."
+}

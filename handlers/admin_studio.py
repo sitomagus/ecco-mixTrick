@@ -77,6 +77,7 @@ def _studio_teclado(page: int, user_id: int) -> InlineKeyboardMarkup:
             [InlineKeyboardButton("➕ Nova carta", callback_data="studio_go|addcarta"), InlineKeyboardButton("✏️ Editar cartas", callback_data="studio_go|editcarta")],
             [InlineKeyboardButton("🗂️ Categorias", callback_data="studio_go|categorias"), InlineKeyboardButton("📚 Catálogo", callback_data="studio_go|catalogo")],
             [InlineKeyboardButton("📦 Mover artista", callback_data="studio_go|moverartista")],
+            [InlineKeyboardButton("🧭 Conferir coleção",callback_data="betastudio|check")],
         ]
         if tem_permissao(user_id, "cartas"):
             botoes.append([InlineKeyboardButton("🔎 Filtrar cartas por Tier", callback_data="studio_ui|filter_tier")])
@@ -96,6 +97,8 @@ def _studio_teclado(page: int, user_id: int) -> InlineKeyboardMarkup:
         if tem_permissao(user_id,"giros"): row.append(InlineKeyboardButton("🎲 Dar mixes", callback_data="studio_ui|help_dargiros"))
         if user_id in SUPER_ADMINS: row.append(InlineKeyboardButton("🧹 Zerar inventários", callback_data="studio_ui|help_deleteall"))
         if row: botoes.append(row)
+    if page == 2:
+        botoes.append([InlineKeyboardButton('📊 Análise da beta',callback_data='betastudio|report'),InlineKeyboardButton('📣 Prévia para o canal',callback_data='betastudio|news')])
     if page == 1:
         botoes.append([InlineKeyboardButton("🏷️ Gerenciar tags",callback_data="studio_ui|tags")])
     nav = []
@@ -1159,6 +1162,9 @@ async def cmd_dar_giros(update: Update, context: ContextTypes.DEFAULT_TYPE):
         (qtd, alvo_id),
     )
     res = cur.fetchone()
+    if res:
+        from handlers.beta_store import event
+        event(cur,alvo_id,'admin_mixes',quantity=qtd)
     conn.commit()
     cur.close()
     conn.close()
@@ -1186,7 +1192,11 @@ def _teclado_dargiros(target_id: int, user_id: int):
 async def _dar_giros_alvo(bot, chat_id: int, target_id: int, quantidade: int):
     conn=get_db(); cur=conn.cursor()
     cur.execute("UPDATE usuarios SET giros_restantes=COALESCE(giros_restantes,0)+%s WHERE user_id=%s RETURNING giros_restantes",(quantidade,target_id))
-    row=cur.fetchone(); conn.commit(); cur.close(); conn.close()
+    row=cur.fetchone()
+    if row:
+        from handlers.beta_store import event
+        event(cur,target_id,'admin_mixes',quantity=quantidade)
+    conn.commit(); cur.close(); conn.close()
     return row[0] if row else None
 
 async def callback_dargiros(update: Update, context: ContextTypes.DEFAULT_TYPE):

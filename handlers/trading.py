@@ -68,13 +68,17 @@ def _montar_botoes_inventario(user_id: int, prefixo: str, page: int = 0, itens_p
     return itens, InlineKeyboardMarkup(botoes), page, total
 
 def _retirar_inventario(cur, user_id: int, carta_id: int, quantidade: int) -> bool:
+    cur.execute('SELECT user_id FROM usuarios WHERE user_id=%s FOR UPDATE',(user_id,))
+    if not cur.fetchone():return False
     cur.execute(
         "SELECT id, quantidade FROM inventario WHERE user_id = %s AND carta_id = %s ORDER BY id FOR UPDATE",
         (user_id, carta_id),
     )
     rows = cur.fetchall()
     total = sum(q or 0 for _, q in rows)
-    if quantidade < 1 or total < quantidade:
+    cur.execute('SELECT COALESCE(SUM(quantity),0) FROM beta_market WHERE owner=%s AND card=%s AND active',(user_id,carta_id))
+    reserved=int(cur.fetchone()[0])
+    if quantidade < 1 or total-reserved < quantidade:
         return False
     restante = total - quantidade
     if restante:
@@ -327,6 +331,15 @@ async def callback_troca(update: Update, context: ContextTypes.DEFAULT_TYPE):
         conn.close()
         return
 
+    cur.execute('SELECT user_id FROM usuarios WHERE user_id=ANY(%s) ORDER BY user_id FOR UPDATE',([rem_id,dest_id],))
+    cur.fetchall()
+    from handlers.beta_common import catalog
+    from handlers.beta_market import check_trade
+    try:check_trade({c_oferecida:1},{c_pedida:1},{c['id']:c for c in catalog(cur)})
+    except ValueError as error:
+        conn.rollback();cur.close();conn.close()
+        await query.answer(str(error),show_alert=True)
+        return
     cur.execute("SAVEPOINT trade_transfer")
     if not _retirar_inventario(cur, rem_id, c_oferecida, 1) or not _retirar_inventario(cur, dest_id, c_pedida, 1):
         cur.execute("ROLLBACK TO SAVEPOINT trade_transfer")
@@ -343,6 +356,9 @@ async def callback_troca(update: Update, context: ContextTypes.DEFAULT_TYPE):
     _adicionar_inventario(cur, rem_id, c_pedida, 1)
     conquistas_destino, _ = registrar_conquistas_vitrine(cur, dest_id, [c_oferecida])
     conquistas_remetente, _ = registrar_conquistas_vitrine(cur, rem_id, [c_pedida])
+    from handlers.beta_store import event
+    event(cur,rem_id,'trade',other=dest_id,give={c_oferecida:1},receive={c_pedida:1})
+    event(cur,dest_id,'trade',other=rem_id,give={c_pedida:1},receive={c_oferecida:1})
     cur.execute("UPDATE trocas SET status = 'aceita' WHERE id = %s", (troca_id,))
     conn.commit()
     cur.close()
@@ -469,6 +485,8 @@ async def callback_doarui(update: Update, context: ContextTypes.DEFAULT_TYPE):
         cur = conn.cursor()
         cur.execute("SELECT nome FROM cartas WHERE id = %s", (fluxo["carta_id"],))
         carta = cur.fetchone()
+        cur.execute('SELECT user_id FROM usuarios WHERE user_id=ANY(%s) ORDER BY user_id FOR UPDATE',([query.from_user.id,fluxo['target_id']],))
+        cur.fetchall()
         sucesso = carta and _retirar_inventario(cur, query.from_user.id, fluxo["carta_id"], quantidade)
         if not sucesso:
             conn.rollback()
@@ -478,6 +496,9 @@ async def callback_doarui(update: Update, context: ContextTypes.DEFAULT_TYPE):
             context.user_data.pop("doarui", None)
             return
         _adicionar_inventario(cur, fluxo["target_id"], fluxo["carta_id"], quantidade)
+        from handlers.beta_store import event
+        event(cur,query.from_user.id,'donation',other=fluxo['target_id'],card=fluxo['carta_id'],quantity=quantidade)
+        event(cur,fluxo['target_id'],'donation_received',other=query.from_user.id,card=fluxo['carta_id'],quantity=quantidade)
         conquistas_vitrine, _ = registrar_conquistas_vitrine(
             cur, fluxo["target_id"], [fluxo["carta_id"]]
         )

@@ -25,6 +25,7 @@ def run(coro):
 class Cursor:
     def __init__(self,db):self.db=db;self.cur=db.cursor()
     def execute(self,sql,params=()):
+        sql=sql.replace('::jsonb','')
         if 'FOR UPDATE' in sql and not self.db.in_transaction:self.db.execute('BEGIN')
         sql=sql.replace(' FOR UPDATE','').replace(' ILIKE ',' LIKE ').replace('=ANY(%s)',' IN (__list__)')
         chunks=re.split(r'(%s|__list__)',sql);out=[];values=[];index=0
@@ -45,6 +46,8 @@ class Connection:
         self.db=sqlite3.connect(':memory:')
         self.db.create_function('ecco_usa_tiers',5,lambda cat,sub,ss,name,event:int(name!='Unit' and event is None))
         self.db.executescript("""
+        CREATE TABLE beta_events(version TEXT,user_id INTEGER,kind TEXT,details TEXT);
+        CREATE TABLE beta_market(id INTEGER PRIMARY KEY,owner INTEGER,card INTEGER,quantity INTEGER,accepted TEXT,active BOOLEAN);
         CREATE TABLE usuarios(user_id INTEGER PRIMARY KEY,aqua_coins INTEGER,giros_restantes INTEGER);
         INSERT INTO usuarios VALUES(1,186,10),(2,50,3);
         CREATE TABLE categorias(id INTEGER PRIMARY KEY,nome TEXT);

@@ -10,6 +10,11 @@ __all__ = ["handler_admin_silencioso", "cmd_console", "callback_console"]
 
 # A lista também alimenta /console. Aliases públicos nunca entram neste bloqueio.
 ADMIN_COMMANDS = {
+    "conferir":"Conferir coleção por caminho, tags e lista de nomes.",
+    "liberar":"Liberar nomes em lote, com revisão: /liberar Nome, Outro.",
+    "beta":"Exportar análise interna: /beta 7; superadmin marca /beta teste ID.",
+    "publicar":"Revisar, editar e aprovar aviso no canal oficial.",
+    "vipbeta":"Superadmin: ativar VIP de teste, sem cobrança.",
     "studio": "Abrir o painel por botões.",
     "infoadmin": "Ler o guia de administração; alias: /admininfo.",
     "admininfo": "Mesmo guia de /infoadmin.",
@@ -17,7 +22,7 @@ ADMIN_COMMANDS = {
     "musicastatus": "Conferir ativação e credenciais musicais sem mostrar segredos.",
     "atualizacoes": "Consultar novidades da equipe no privado.",
     "addcarta": "Cadastrar por botões ou em sequência.",
-    "criar": "Responder à imagem: nome, caminho, tier #tags.",
+    "criar": "Iniciar sequência ou responder à imagem: nome, caminho, tier #tags.",
     "editcarta": "Buscar uma carta e editar seus dados.",
     "refazerfoto": "Substituir sua última imagem sem repetir o fluxo.",
     "filtrartier": "Filtrar o catálogo do Studio por tier.",
@@ -44,7 +49,7 @@ ADMIN_COMMANDS = {
     "deleteall": "Zerar inventários com confirmação; só superadmins.",
 }
 _ADMIN_CALLBACK_PREFIXES = (
-    "studio_menu", "studio_go|", "studio_ui|", "catmgr|", "wiz_", "ed_",
+    "betastudio|", "check|", "releasenames|", "newsedit|", "newspost|", "newsreview|", "studio_menu", "studio_go|", "studio_ui|", "catmgr|", "wiz_", "ed_",
     "txmgr|", "tagadm|", "tiercfg|", "redofoto|", "delnome|", "deleteall|",
     "darg|", "mvartist|", "mvlist|", "infoadmin|", "adminnews|", "console|", "conta_reset|", "emojiadm|",
 )

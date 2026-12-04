@@ -9,6 +9,9 @@ from collections import Counter
 from handlers.public_menu import default_commands
 from handlers.shop_rules import SHOP_TEXTS, SHOP_VARS
 from music import runtime as music_runtime
+from handlers import beta_platform, beta_store
+from handlers.button_guard import OwnedBot, guard as button_guard
+from telegram.request import HTTPXRequest
 import psycopg2
 from psycopg2.pool import ThreadedConnectionPool, PoolError
 from datetime import date, datetime, time as datetime_time, timedelta
@@ -73,7 +76,7 @@ TIERS_CONFIG = {
     4: {"nome": "Tier 4 (Épico)", "curto": "Tier 4", "emoji": "🔮", "peso": 7},
     5: {"nome": "Tier 5 (Lendário)", "curto": "Tier 5", "emoji": "💠", "peso": 3},
 }
-CHANCE_SS_PLUS = 0.0001
+CHANCE_SS_PLUS = 0.001
 
 TEXTOS_PADRAO = {
     "musica_menu": music_runtime.HELP,
@@ -143,14 +146,11 @@ TEXTOS_PADRAO = {
         "Confira seu progresso em /vitrine."
     ),
     "info_vitrine": (
-        "💡 <b>Exemplo com aespa:</b> 50 cópias da Karina Tier 1 rendem 5 mixes. "
-        "Se você também juntar 40 cópias da Karina Tier 2, ganha mais 7 mixes: é outra versão, com seu próprio marco.\n\n"
-        "<blockquote expandable>📌 <b>Informações adicionais</b>\n"
-        "• Cada versão da carta dá seu prêmio uma única vez. Tier 1 e Tier 2 da Karina contam separadamente.\n"
-        "• Os mixes bônus acumulam e não expiram. Se sua quantidade cair abaixo do marco, a carta sai da Vitrine, mas o prêmio não pode ser resgatado outra vez.\n"
-        "• SS+ dá 50 mixes na primeira obtenção direta por mix. Trocas e doações não ativam esse bônus.\n"
-        "• Cartas de evento não entram nos marcos por tier. Categorias sem tiers seguem a regra do Tier 1.\n"
-        "• Cada mix comprado na Loja custa 60 EccoCoins.</blockquote>"
+        "Só cópias obtidas em mixes avançam os marcos, por ID e jogador. "
+        "Vender, doar ou trocar preserva esse progresso. Cada prêmio é único.\n\n"
+        "Trocas, doações e compras contam normalmente na coleção e no ranking, "
+        "mas não avançam a Vitrine. Eventos ficam fora; unitários seguem T1.\n\n"
+        "O histórico novo começa nesta atualização; bônus já resgatados permanecem registrados."
     ),
     "info_comunidade": (
         "🫧 <b>Seu perfil e a comunidade</b>\n\n"
@@ -159,7 +159,11 @@ TEXTOS_PADRAO = {
     ),
     "info_loja_eventos": (
         "💠 <b>Loja e eventos</b>\n\n"
-        "Na /loja, venda cartas por EccoCoins e use as moedas para comprar mixes.\n\n"
+        "Na /loja, venda cartas por EccoCoins. Cada mix custa 60 EC.\n\n"
+        "🛍️ /semanal oferece até cinco cartas pessoais, fixas até segunda-feira à meia-noite de São Paulo. "
+        "Compre uma cópia por oferta com EccoCoins ou entregando cartas do mesmo tier. "
+        "Os IDs são revisados antes do pagamento. Comprada, a oferta vira OUT; eventos ficam fora.\n\n"
+        "🔁 /mercado encontra anúncios de jogadores; /anunciar reserva suas cópias para trocas equivalentes.\n\n"
         "Use /eventos para conferir as atividades disponíveis. Presentes e recursos de evento podem ter regras próprias, mostradas no menu do evento."
     ),
     "cadastro_apelido_prompt": (
@@ -184,17 +188,17 @@ TEXTOS_PADRAO = {
         "🎲 Álbum {pagina}/{paginas}"
     ),
     "vitrine_texto": (
-        "🪟 <b>Vitrine de {apelido}</b> · cativeiro\n"
-        "Cartas acumuladas que atingiram o corte do tier. Se a quantidade cair abaixo do corte, a carta sai da Vitrine. A recompensa é paga uma vez por carta.\n\n"
+        "🪟 <b>Vitrine de {apelido}</b>\n"
+        "Progresso pessoal em mixes. Vender ou trocar não reduz o marco; cada ID premia uma vez.\n\n"
         "{itens}\n\n"
-        "💠 {total} carta(s) na Vitrine · 🌿 {mixes} mixes disponíveis\n"
+        "💠 {total} versões com progresso · 🌿 {mixes} mixes disponíveis\n"
         "🧭 Página {pagina}/{paginas}"
     ),
     "vitrine_vazia": (
-        "💧 Sua Vitrine está se formando. Cartas aparecem automaticamente ao alcançar o corte.\n"
-        "Tier 1: 50 cópias (+5 mixes) · Tier 2: 40 (+7) · Tier 3: 35 (+9)\n"
-        "Tier 4: 30 (+12) · Tier 5: 10 (+15) · SS+: primeira obtenção em mix (+50 mixes).\n"
-        "Categorias sem tiers usam o corte do Tier 1; cartas de evento não entram."
+        "💧 Faça mixes para começar seu progresso por carta.\n"
+        "T1: 50 (+5 mixes) · T2: 40 (+7) · T3: 35 (+9)\n"
+        "T4: 30 (+12) · T5: 10 (+15) · SS+: primeira obtenção em mix (+50).\n"
+        "Só obtenções registradas em mixes contam. Unitários seguem T1; eventos ficam fora."
     ),
     "vitrine_recompensa": "• #{carta_id} {carta} · {tier} · {marco} · 🌿 +{recompensa} mixes bônus",
     "carta_texto": (
@@ -1009,6 +1013,13 @@ def iniciar_banco():
         cur.execute('DELETE FROM config_textos WHERE chave=ANY(%s)',(['texto_emojis_livres_'+key for key in keys],))
         cur.execute("INSERT INTO bot_migrations(versao) VALUES('loja_precos_60_v1')")
 
+    cur.execute("SELECT 1 FROM bot_migrations WHERE versao='beta_public_texts_v2'")
+    if not cur.fetchone():
+        keys=['info_vitrine','info_vitrine_intro','info_loja_eventos','vitrine_texto','vitrine_vazia','comandos_texto']
+        cur.execute("INSERT INTO config_textos(chave,valor) SELECT 'backup_beta_v2_'||chave,valor FROM config_textos WHERE chave=ANY(%s) ON CONFLICT DO NOTHING",(keys,))
+        cur.execute('DELETE FROM config_textos WHERE chave=ANY(%s)',(keys,))
+        cur.execute("INSERT INTO bot_migrations(versao) VALUES('beta_public_texts_v2')")
+
     from handlers.tier_rules import create_schema
     create_schema(cur)
     cur.execute("CREATE INDEX IF NOT EXISTS idx_inventario_user_carta ON inventario (user_id, carta_id);")
@@ -1217,6 +1228,7 @@ def repor_giros_diarios():
         "SELECT user_id, ultimo_reset FROM usuarios WHERE ultimo_reset IS DISTINCT FROM %s FOR UPDATE",
         (hoje_txt,),
     )
+    from handlers.beta_store import event
     for user_id, ultimo_reset in cur.fetchall():
         dias = _dias_desde_reposicao(ultimo_reset, hoje)
         if dias:
@@ -1224,6 +1236,7 @@ def repor_giros_diarios():
                 "UPDATE usuarios SET giros_restantes = COALESCE(giros_restantes, 0) + %s, ultimo_reset = %s WHERE user_id = %s",
                 (dias * GIROS_DIARIOS, hoje_txt, user_id),
             )
+            event(cur,user_id,"daily_mixes",quantity=dias*GIROS_DIARIOS)
     conn.commit()
     cur.close()
     conn.close()
@@ -1250,6 +1263,9 @@ def verificar_usuario(user_id: int, username: str = "") -> int:
         "INSERT INTO usuarios (user_id, username, giros_restantes, ultimo_reset) VALUES (%s, %s, %s, %s) ON CONFLICT (user_id) DO NOTHING",
         (user_id, username_limpo, GIROS_DIARIOS, hoje),
     )
+    if cur.rowcount:
+        from handlers.beta_store import event
+        event(cur,user_id,'initial_mixes',quantity=GIROS_DIARIOS)
     cur.execute("SELECT giros_restantes, ultimo_reset, username FROM usuarios WHERE user_id = %s FOR UPDATE", (user_id,))
     row = cur.fetchone()
     giros, ultimo_reset, uname_atual = row
@@ -1262,6 +1278,8 @@ def verificar_usuario(user_id: int, username: str = "") -> int:
             "UPDATE usuarios SET giros_restantes = %s, ultimo_reset = %s WHERE user_id = %s",
             (giros, hoje, user_id),
         )
+        from handlers.beta_store import event
+        event(cur,user_id,"daily_mixes",quantity=dias*GIROS_DIARIOS)
     conn.commit()
 
     cur.close()
@@ -1418,14 +1436,14 @@ async def main():
     print("🚀 [1/4] Iniciando servidor HTTP...", flush=True)
     app = (
         Application.builder()
-        .token(TOKEN)
+        .bot(OwnedBot(TOKEN,request=HTTPXRequest(connection_pool_size=64,connect_timeout=30,read_timeout=30,write_timeout=30)))
         .concurrent_updates(True)
-        .connect_timeout(30)
-        .read_timeout(30)
-        .write_timeout(30)
         .build()
     )
 
+    beta_platform.register(app,globals())
+    app.add_handler(MessageHandler(filters.ALL,button_guard),group=-200)
+    app.add_handler(CallbackQueryHandler(button_guard,pattern=r'.'),group=-200)
     # Antes de canal, cadastro e XP: comandos da equipe ficam invisíveis ao público.
     app.add_handler(MessageHandler(filters.COMMAND, handler_loja_comando), group=-5)
     app.add_handler(MessageHandler(filters.ALL, handler_admin_silencioso), group=-100)
@@ -1723,6 +1741,7 @@ async def main():
 
     print("🗄️ [3/4] Conectando e verificando banco de dados...", flush=True)
     await asyncio.to_thread(iniciar_banco)
+    await asyncio.to_thread(beta_store.initialize,get_db)
     print("✅ [3/4] Banco de dados pronto!", flush=True)
 
     await app.initialize()

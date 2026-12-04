@@ -14,9 +14,16 @@ SECTIONS=[
         ('trocar @pessoa ou apelido','Propor uma troca com aceite ou recusa.'),
         ('doar @pessoa ou apelido','Escolher cartas e quantidades para doar.'),
     ]),
+    ('🔁 <b>Central de Trocas</b>',[
+        ('trocar @pessoa, 699x2 - 700','Propor lotes equivalentes; o destinatário confirma.'),
+        ('mercado [nome ou ID]','Buscar anúncios; /mbuscar também funciona.'),
+        ('anunciar ID quantidade [#tag]','Reservar cópias para troca; tag limita o que aceita.'),
+        ('mercado cancelar anúncio','Cancelar seu anúncio e liberar as cópias.'),
+        ('mtrocar anúncio, 699x2 - 700','Trocar com condições previamente autorizadas pelo lojista.'),
+    ]),
     ('🪟 <b>Progresso e tags</b>',[
         ('ranking nome','Ver o ranking de um artista ou personagem.'),
-        ('vitrine','Consultar seu cativeiro de cartas acumuladas.'),
+        ('vitrine','Ver seu progresso pessoal por carta obtida em mixes.'),
         ('col tag','Ver suas cartas de uma tag; também aceita #tag.'),
         ('tag nome','Abrir Minha coleção ou Catálogo de uma tag.'),
     ]),
@@ -39,6 +46,8 @@ SECTIONS=[
     ]),
     ('🌐 <b>Loja, eventos e ajuda</b>',[
         ('loja','Vender cartas e comprar mixes com EccoCoins.'),
+        ('semanal','Abrir suas ofertas semanais e escolher o pagamento.'),
+        ('novidades','Ler o resumo; detalhes no canal @eccomixclub.'),
         ('eventos','Consultar eventos ativos e seus comandos próprios.'),
         ('info','Ler o guia de funcionamento do bot.'),
         ('start','Voltar à tela inicial; /ajuda também funciona.'),

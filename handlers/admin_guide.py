@@ -23,7 +23,7 @@ O pedido mostra o tier e seu emoji. Nomes unitários pulam a escolha de tier. Di
 🧭 Equipe 2/19""",
     """⚡ <b>Criar sem percorrer menus</b>
 
-Responda à foto ou GIF com /criar. Para um nome existente, basta informar nome e tier:
+Use /criar para iniciar a sequência ou responda à foto ou GIF. Para um nome existente, basta informar nome e tier:
 
 <code>/criar Hatsune Miku, 2 #VirtualSinger</code>
 
@@ -206,3 +206,32 @@ Mesmo banco? Os perfis musicais antigos são reaproveitados.</blockquote>
 
 🧭 Equipe 19/19""",
 ]
+
+INFOADMIN_PAGES.extend([
+    """🧭 <b>Conferir coleções grandes</b>
+
+Use /conferir Genshin para listar os caminhos, tags, IDs e tiers presentes e faltantes. Há páginas e exportação completa.
+
+<code>/conferir Genshin #Liyue | Zhongli, Xiao, Hu Tao</code>
+
+A lista também aceita nomes em várias linhas. O filtro considera as tags cadastradas: ‘não cadastrado’ significa não encontrado nesse recorte. /liberar Nome, Outro mostra os caminhos antes de desprivar em lote.
+
+O atalho /criar Teste, Project Sekai, 1 #VirtualSinger inicia o envio de imagens em sequência. O próximo tier e emoji aparecem no pedido; /cancelar encerra.""",
+    """📊 <b>Análise da beta</b>
+
+Studio → Análise da beta ou /beta 7 exporta um ZIP interno com resumo e registros do período. Aceita de 1 a 90 dias.
+
+<blockquote>O superadmin usa /beta teste ID para excluir contas artificiais das médias; /beta normal ID desfaz.</blockquote>
+
+O registro começa nesta versão: não reconstrói a origem do estoque antigo. O ranking segue o inventário; a Vitrine conta apenas obtenções pessoais em mixes. /vipbeta ID dias ativa somente testes de três rerolls por ciclo, sem pagamentos.""",
+    """📣 <b>Revisar e publicar novidades</b>
+
+/publicar cria uma prévia particular do resumo desta versão. Use Editar texto e envie a mensagem completa com a formatação e os emojis desejados. Revise a nova prévia e só então toque em Publicar no canal oficial.
+
+<blockquote>O bot precisa ser administrador de @eccomixclub com permissão para postar. Nenhum post é enviado automaticamente ao canal.</blockquote>
+
+/novidades e o aviso privado dos jogadores trazem só o resumo público. A atualização da equipe fica separada em /atualizacoes, com acesso ao /admininfo.""",
+])
+
+import re as _re
+INFOADMIN_PAGES=[_re.sub(r'\n*🧭 Equipe \d+/\d+\s*$','',page).rstrip()+f'\n\n🧭 Equipe {i+1}/{len(INFOADMIN_PAGES)}' for i,page in enumerate(INFOADMIN_PAGES)]

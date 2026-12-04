@@ -108,7 +108,7 @@ async def stop():
         core.db = None
 
 
-async def render(data):
+async def render(data,template=None):
     """Um Chromium reutilizado; uma imagem por vez e limite de tempo."""
     global _browser, _playwright
     async with _render_lock:
@@ -136,7 +136,7 @@ async def render(data):
                     await route.abort()
             await page.route("**/*", local_only)
             async with asyncio.timeout(50):
-                await page.goto((Path(__file__).parent / "Aqua.html").resolve().as_uri())
+                await page.goto((template or (Path(__file__).parent / "Aqua.html")).resolve().as_uri())
                 await page.evaluate("() => window.eccoReady.then(() => true)")
                 result = await page.evaluate("data => window.renderEcco(data)", data)
             return base64.b64decode(result.split(",", 1)[1])

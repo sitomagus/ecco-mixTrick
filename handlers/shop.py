@@ -52,7 +52,11 @@ def _rows(cur,uid,ids=None,anchor=None):
         FROM inventario i JOIN cartas c ON c.id=i.carta_id JOIN categorias cat ON cat.id=c.categoria_id
         LEFT JOIN subcategorias s ON s.id=c.subcategoria_id LEFT JOIN subsubcategorias ss ON ss.id=c.subsubcategoria_id
         LEFT JOIN eventos e ON e.id=c.event_id WHERE i.user_id=%s AND i.quantidade>0"""+where+" GROUP BY c.id,e.nome,cat.nome,s.nome,ss.nome ORDER BY c.tier,c.id",tuple(params))
-    return [dict(zip(_FIELDS,row)) for row in cur.fetchall()]
+    rows=[dict(zip(_FIELDS,row)) for row in cur.fetchall()]
+    cur.execute('SELECT card,SUM(quantity) FROM beta_market WHERE owner=%s AND active GROUP BY card',(uid,))
+    reserved=dict(cur.fetchall())
+    for row in rows:row['quantity']-=reserved.get(row['id'],0)
+    return [row for row in rows if row['quantity']>0]
 
 
 def _inventory(uid,ids=None,anchor=None):
@@ -183,7 +187,10 @@ def _sell(uid,quote):
             if not _retirar_inventario(cur,uid,entry['id'],entry['quantity']):conn.rollback();return None
         total=sum(p['quantity']*p['unit'] for p in quote['plan'])
         cur.execute('UPDATE usuarios SET aqua_coins=COALESCE(aqua_coins,0)+%s WHERE user_id=%s RETURNING aqua_coins',(total,uid))
-        balance=cur.fetchone()[0];conn.commit();return balance
+        balance=cur.fetchone()[0]
+        from handlers.beta_store import event
+        event(cur,uid,'sale',coins=total,cards=quote['plan'])
+        conn.commit();return balance
     except Exception:conn.rollback();raise
     finally:cur.close();conn.close()
 
@@ -219,6 +226,8 @@ def _buy(uid,quantity):
         if not row or row[0]<quantity*MIX_PRICE:conn.rollback();return None
         balance=row[0]-quantity*MIX_PRICE;mixes=row[1]+quantity
         cur.execute('UPDATE usuarios SET aqua_coins=%s,giros_restantes=%s WHERE user_id=%s',(balance,mixes,uid))
+        from handlers.beta_store import event
+        event(cur,uid,'mix_purchase',quantity=quantity,coins=-quantity*MIX_PRICE)
         conn.commit();return balance,mixes
     except Exception:conn.rollback();raise
     finally:cur.close();conn.close()

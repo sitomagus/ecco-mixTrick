@@ -526,6 +526,7 @@ async def _processar_giros_core(
         return
 
     GIROS_EM_ANDAMENTO.add(user.id)
+    conn=None
     try:
         giros = verificar_usuario(user.id, user.username)
         apelido_user, tem_apelido = obter_apelido(user.id, user.username)
@@ -553,6 +554,12 @@ async def _processar_giros_core(
         conn = get_db()
         cur = conn.cursor()
 
+        cur.execute('SELECT giros_restantes FROM usuarios WHERE user_id=%s FOR UPDATE',(user.id,))
+        giros=int(cur.fetchone()[0] or 0)
+        if giros<=0:
+            conn.rollback();cur.close();conn.close()
+            return
+        qtd_efetiva=min(qtd_efetiva,giros)
         sql_base = """
             SELECT c.id, c.nome, cat.id, cat.nome, sub.id, sub.nome, subsub.id, subsub.nome,
                    c.tier, c.peso_drop, c.file_id, c.media_type
@@ -590,6 +597,8 @@ async def _processar_giros_core(
                 )
             ))
         """
+        if event_id is None:
+            sql_base += " AND c.event_id IS NULL"
         if cat_id is None:
             cur.execute(sql_base)
         elif sub_id is None:
@@ -625,17 +634,14 @@ async def _processar_giros_core(
         if query:
             await query.answer()
 
-        cartas_ss_plus = [c for c in cartas if c[8] == 6]
-        cartas_normais = [c for c in cartas if c[8] != 6]
-        if cartas_normais:
-            sorteadas = []
-            for _ in range(qtd_efetiva):
-                if cartas_ss_plus and random.random() < CHANCE_SS_PLUS:
-                    sorteadas.append(random.choice(cartas_ss_plus))
-                else:
-                    sorteadas.append(random.choices(cartas_normais, weights=[c[9] for c in cartas_normais], k=1)[0])
-        else:
-            sorteadas = random.choices(cartas_ss_plus or cartas, weights=[c[9] for c in (cartas_ss_plus or cartas)], k=qtd_efetiva)
+        from handlers.beta_rules import draw
+        try:
+            sorteadas = (random.choices(cartas,weights=[max(0,float(c[9])) for c in cartas],k=qtd_efetiva)
+                         if event_id is not None else draw(cartas,qtd_efetiva))
+        except ValueError as error:
+            conn.rollback();cur.close();conn.close()
+            await reply_anchor.reply_text(str(error))
+            return
 
         cur.execute("UPDATE usuarios SET giros_restantes = giros_restantes - %s WHERE user_id = %s", (qtd_efetiva, user.id))
 
@@ -674,6 +680,9 @@ async def _processar_giros_core(
                 )
                 status_por_carta[cid] = {"qtd_total": ganhas, "eh_nova": True}
 
+        from handlers.beta_store import obtained,event
+        obtained(cur,user.id,contagem_sorteio,{cid:dict(tier=mapa_cartas[cid][8] if modos_cartas[cid][0] else 1,category=mapa_cartas[cid][3],event=modos_cartas[cid][1]) for cid in contagem_sorteio})
+        event(cur,user.id,'mix_spent',quantity=qtd_efetiva)
         conquistas_vitrine, mixes_bonus_vitrine = registrar_conquistas_vitrine(
             cur, user.id, list(contagem_sorteio.keys()), obtido_em_mix=True
         )
@@ -834,6 +843,9 @@ async def _processar_giros_core(
             except Exception:
                 pass
     finally:
+        if conn is not None and not getattr(conn,'_returned',False):
+            try:conn.rollback()
+            finally:conn.close()
         GIROS_EM_ANDAMENTO.discard(user.id)
 
 # ==========================================

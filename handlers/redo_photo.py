@@ -127,3 +127,8 @@ async def handler_studio_photo(update, context):
     await handler_refazerfoto_media(update, context)
     from handlers.studio_tiers import handler_tier_pending_media
     await handler_tier_pending_media(update, context)
+    if context.user_data.get('quick_auto') and context.user_data.get('cadastro_modo')=='auto':
+        if not tem_permissao(update.effective_user.id,'cartas'):return
+        from handlers.card_studio import wiz_receber_midia
+        await wiz_receber_midia(update,context)
+        raise ApplicationHandlerStop

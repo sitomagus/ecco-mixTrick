@@ -111,6 +111,13 @@ class AccessTests(unittest.TestCase):
                 if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == 'CommandHandler':
                     value = ast.literal_eval(node.args[0])
                     registered.update([value] if isinstance(value, str) else value)
+        from handlers import beta_platform
+        collector=NS(handlers=[],add_handler=lambda handler,**kwargs:collector.handlers.append(handler))
+        beta_platform.register(collector,{})
+        from telegram.ext import CommandHandler
+        for handler in collector.handlers:
+            if isinstance(handler,CommandHandler):registered.update(handler.commands)
+        public.update('semanal lojasemanal mercado mbuscar anunciar mtrocar novidades'.split())
         self.assertEqual(registered-public, set(access.ADMIN_COMMANDS))
         all_text = ''.join(access._console_page(i)[0] for i in range((len(access.ADMIN_COMMANDS)+4)//4))
         self.assertTrue(all('/'+command in all_text for command in access.ADMIN_COMMANDS))

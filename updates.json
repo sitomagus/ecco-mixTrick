@@ -100,6 +100,22 @@
       ],
       "standalone": true,
       "preserve_previous": true
+    },
+    {
+      "id": "2026-12-04-beta-semanal-studio",
+      "date": "2026-12-04",
+      "notify": true,
+      "standalone": true,
+      "preserve_previous": true,
+      "pages": [
+        "🎲 <b>Mixes e Vitrine</b>\n\nO sorteio agora escolhe primeiro o tier e depois uma carta daquele tier. A quantidade de IDs cadastrados deixa de alterar a proporção dos tiers.\n\n<blockquote>A Vitrine registra obtenções pessoais em mixes, por ID. Vender, doar ou trocar não apaga esse progresso. Compras, trocas e doações contam na coleção e no ranking, sem avançar o marco.</blockquote>\n\nO histórico começa nesta versão; inventários antigos não são convertidos em obtenções. Prêmios já resgatados continuam registrados. A imagem oficial da Vitrine foi atualizada.",
+        "🛍️ <b>Loja semanal pessoal</b>\n\n/semanal gera uma imagem com suas ofertas, fixas até segunda-feira à meia-noite de São Paulo. Há até cinco cartas, sem repetir ID e sem eventos. Tiers podem repetir; SS+ é raro.\n\n<blockquote>Compra por EccoCoins: T1 20 · T2 40 · T3 80 · T4 160 · T5 240 · SS+ 3.000.\nOu entregue cartas do mesmo tier: 3 nos T1–T3; 2 nos T4, T5 e SS+.</blockquote>\n\nCada oferta entrega uma cópia, uma vez. O pagamento é revisado antes da confirmação; a imagem se atualiza com OUT. Comprar não avança a Vitrine.",
+        "🔁 <b>Trocas e mercado dos jogadores</b>\n\nProponha lotes: <code>/trocar @pessoa, 699x2 - 700</code>. O destinatário revisa e aceita no privado.\n\n<blockquote>Comuns: T1=1, T2=2, T3=4, T4=8 e T5=16 pontos. SS+ troca por SS+; eventos só pelo mesmo evento. Unitários seguem T1.</blockquote>\n\n/anunciar ID quantidade [#tag] reserva suas cópias. /mercado ou /mbuscar encontra anúncios; /mtrocar anúncio, 699x2 - 700 executa as condições autorizadas pelo lojista. /mercado cancelar anúncio libera as cópias. Reservas continuam no ranking.",
+        "🧭 <b>Studio e cadastro contínuo</b>\n\n/conferir Genshin mostra caminhos, tags, IDs e tiers presentes e faltantes, com páginas e arquivo completo. Para comparar uma lista:\n<code>/conferir Genshin #Liyue | Zhongli, Xiao, Hu Tao</code>\n\n<blockquote>/liberar Nome, Outro revisa os caminhos antes de desprivar vários nomes.\n/criar Teste, Project Sekai, 1 #VirtualSinger inicia a sequência de imagens, indicando o próximo tier e emoji.</blockquote>\n\n/cancelar encerra; /refazerfoto continua disponível. Os menus passam a registrar o dono para impedir cliques de outras pessoas; propostas validam seu destinatário.",
+        "📊 <b>Registros da beta e VIP de teste</b>\n\n/beta 7 exporta resumo e registros internos de mixes, obtenções, bônus, moedas, loja e transferências. O período aceita até 90 dias. Os dados começam nesta atualização.\n\n<blockquote>Superadmin: /beta teste ID exclui estoques artificiais; /beta normal ID reinclui.\n/vipbeta ID dias ativa testes com três rerolls por ciclo, sem cobrança.</blockquote>\n\nRerolls renovam só ofertas não compradas; OUT permanece e o limite de compras da semana é preservado. Pacotes pagos e cobrança mensal ainda não estão disponíveis.",
+        "📣 <b>Avisos revisados pela equipe</b>\n\nEste aviso contém somente as mudanças deste commit e preserva o aviso anterior, conforme solicitado.\n\n<blockquote>/publicar cria uma prévia particular. O admin pode trocar texto, formatação e emojis; depois precisa confirmar Publicar no canal oficial.</blockquote>\n\nO canal @eccomixclub só recebe a postagem aprovada; o bot precisa ter permissão de administrador para postar. Jogadores recebem um resumo adequado ao público e podem consultar /novidades. /info, /comandos e /admininfo explicam os novos recursos."
+      ],
+      "public_summary": "🫧 <b>Novidades do Ecco-Mix</b>\n\n🛍️ /semanal: ofertas pessoais, com pagamento em EccoCoins ou cartas do mesmo tier.\n🔁 /mercado: encontre anúncios e negocie suas repetidas.\n🪟 /vitrine: progresso pessoal em mixes, preservado ao trocar ou vender.\n\nVeja as regras em /info e os comandos em /comandos. Detalhes das últimas atualizações no canal oficial: @eccomixclub."
     }
   ]
 }
