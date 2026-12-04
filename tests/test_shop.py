@@ -47,6 +47,7 @@ class Connection:
         self.db.create_function('ecco_usa_tiers',5,lambda cat,sub,ss,name,event:int(name!='Unit' and event is None))
         self.db.executescript("""
         CREATE TABLE beta_events(version TEXT,user_id INTEGER,kind TEXT,details TEXT);
+        CREATE TABLE transfer_receipts(operation TEXT PRIMARY KEY,user_id INTEGER,kind TEXT);
         CREATE TABLE beta_market(id INTEGER PRIMARY KEY,owner INTEGER,card INTEGER,quantity INTEGER,accepted TEXT,active BOOLEAN);
         CREATE TABLE usuarios(user_id INTEGER PRIMARY KEY,aqua_coins INTEGER,giros_restantes INTEGER);
         INSERT INTO usuarios VALUES(1,186,10),(2,50,3);

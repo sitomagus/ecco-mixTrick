@@ -32,3 +32,12 @@ O envio usa fila persistente. Falha de envio mantém o alerta pendente. Uma qued
 | Inundação para prejudicar o monitoramento | Retenção/limpeza, limites de fila e capacidade precisam de política própria |
 
 Os casos exigem testes concorrentes contra PostgreSQL real, incluindo dois processos e falhas injetadas antes/depois do commit. Testes apenas com SQLite ou respostas simuladas não comprovam exclusão mútua em produção. A monitoração não substitui essas garantias. Os registros ainda não possuem limpeza automática; definir retenção antes de operação prolongada.
+
+
+## Recibos de confirmação implementados
+
+Doações usam chave persistente composta por tipo, remetente, chat e mensagem de confirmação. Quantidades diferentes no mesmo painel compartilham a chave. O recibo é inserido antes da retirada e confirmado junto com a entrega. Falhas revertem o recibo e os saldos; respostas do Telegram ocorrem após o commit. Sintoniza usa a mesma estratégia por mensagem de revisão. Recebimentos não podem financiar o pagamento da própria operação: o estoque original é verificado antes dos créditos.
+
+Trocas diretas/beta continuam com validação do destinatário e estado sob bloqueio da proposta. Ações desconhecidas são recusadas. Painéis de doação antigos são recusados por mensagem. Tentativas bloqueadas especificadas nas notas geram alertas sem limiar de frequência.
+
+Os testes de recibos cobrem replays paralelos e rollback em um banco SQLite isolado. Isso não substitui validação concorrente contra PostgreSQL real. Ainda pendentes: uma negociação ativa por ambos os participantes, reservas duráveis de propostas diretas, expiração/cancelamento unificados e auditoria dos caminhos de eventos. Não há garantia de cobertura de todas as formas de abuso.

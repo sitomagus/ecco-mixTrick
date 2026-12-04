@@ -78,7 +78,7 @@ class TransactionTests(unittest.TestCase):
         common.configure(dict(get_db=lambda:self.conn,_retirar_inventario=trading._retirar_inventario,
                               _adicionar_inventario=trading._adicionar_inventario))
         self.ctx=NS(user_data={},bot=NS(send_message=AsyncMock(return_value=NS(message_id=44))))
-        self.msg=NS(reply_text=AsyncMock(),reply_photo=AsyncMock())
+        self.msg=NS(reply_text=AsyncMock(),reply_photo=AsyncMock(),chat=NS(id=1),message_id=99)
         self.q=NS(data='',from_user=NS(id=1),message=self.msg,answer=AsyncMock(),edit_message_reply_markup=AsyncMock(),edit_message_text=AsyncMock())
         self.update=NS(callback_query=self.q,effective_user=self.q.from_user,effective_message=self.msg)
         self.week=rules.week_key()

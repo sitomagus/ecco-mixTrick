@@ -1,5 +1,6 @@
 """Handlers desta área. Serviços comuns são ligados por bot.py no startup."""
 from __future__ import annotations
+import asyncio
 
 def bind_namespace(namespace):
     """Disponibiliza os helpers compartilhados do ponto de entrada."""
@@ -296,6 +297,9 @@ async def callback_troca(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     _, acao, troca_id_str = query.data.split("|")
     troca_id = int(troca_id_str)
+    from .transfer_safety import suspicious
+    if acao not in ('aceitar','recusar'):
+        await suspicious(update,context,'acao_troca_invalida');return
 
     conn = get_db()
     cur = conn.cursor()
@@ -303,6 +307,7 @@ async def callback_troca(update: Update, context: ContextTypes.DEFAULT_TYPE):
     troca = cur.fetchone()
 
     if not troca or troca[4] != "pendente":
+        await suspicious(update,context,"repeticao_troca_encerrada")
         await query.answer("Essa troca já foi encerrada.", show_alert=True)
         cur.close()
         conn.close()
@@ -326,6 +331,7 @@ async def callback_troca(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     if query.from_user.id != dest_id:
+        await suspicious(update,context,"aceite_por_usuario_indevido")
         await query.answer("Apenas quem recebeu a proposta pode aceitar!", show_alert=True)
         cur.close()
         conn.close()
@@ -418,6 +424,9 @@ async def callback_doarui(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     fluxo = context.user_data.get("doarui")
     if not fluxo or fluxo.get("sender_id") != query.from_user.id:
+        if (query.data or '').startswith('doarui|qty|'):
+            from .transfer_safety import suspicious
+            await suspicious(update,context,'confirmacao_doacao_expirada')
         await query.answer("Esse menu de doação expirou.", show_alert=True)
         return
     partes = query.data.split("|")
@@ -461,6 +470,7 @@ async def callback_doarui(update: Update, context: ContextTypes.DEFAULT_TYPE):
         fluxo["carta_id"] = carta_id
         fluxo["carta_nome"] = carta[0]
         fluxo["max_qtd"] = carta[2]
+        fluxo["confirm_message_id"] = query.message.message_id
         valores = sorted({min(n, carta[2]) for n in (1, 2, 3, 5, 10) if carta[2] >= n})
         valores.append(carta[2])
         botoes = []
@@ -480,31 +490,23 @@ async def callback_doarui(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         return
     if acao == "qty":
+        if fluxo.get('confirm_message_id')!=query.message.message_id:
+            from .transfer_safety import suspicious
+            await suspicious(update,context,'painel_doacao_antigo')
+            await query.answer('Painel antigo. Escolha a carta novamente.',show_alert=True);return
         quantidade = int(partes[2])
-        conn = get_db()
-        cur = conn.cursor()
-        cur.execute("SELECT nome FROM cartas WHERE id = %s", (fluxo["carta_id"],))
-        carta = cur.fetchone()
-        cur.execute('SELECT user_id FROM usuarios WHERE user_id=ANY(%s) ORDER BY user_id FOR UPDATE',([query.from_user.id,fluxo['target_id']],))
-        cur.fetchall()
-        sucesso = carta and _retirar_inventario(cur, query.from_user.id, fluxo["carta_id"], quantidade)
-        if not sucesso:
-            conn.rollback()
-            cur.close()
-            conn.close()
-            await query.answer("Você não tem mais essa quantidade.", show_alert=True)
-            context.user_data.pop("doarui", None)
-            return
-        _adicionar_inventario(cur, fluxo["target_id"], fluxo["carta_id"], quantidade)
-        from handlers.beta_store import event
-        event(cur,query.from_user.id,'donation',other=fluxo['target_id'],card=fluxo['carta_id'],quantity=quantidade)
-        event(cur,fluxo['target_id'],'donation_received',other=query.from_user.id,card=fluxo['carta_id'],quantity=quantidade)
-        conquistas_vitrine, _ = registrar_conquistas_vitrine(
-            cur, fluxo["target_id"], [fluxo["carta_id"]]
-        )
-        conn.commit()
-        cur.close()
-        conn.close()
+        from .transfer_safety import atomic_donation,operation_key,suspicious
+        key=operation_key('donation',query.from_user.id,query.message.chat.id,query.message.message_id)
+        try:
+            name=await asyncio.to_thread(atomic_donation,query.from_user.id,fluxo['target_id'],fluxo['carta_id'],quantidade,key)
+        except ValueError as error:
+            await suspicious(update,context,'estoque_doacao_indisponivel')
+            await query.answer(str(error),show_alert=True);return
+        if name is None:
+            await suspicious(update,context,'repeticao_doacao')
+            await query.answer('Doação já processada. Nenhuma carta foi enviada novamente.',show_alert=True);return
+        carta=(name,)
+        conquistas_vitrine=[]
         nome_destino = fluxo["target_name"]
         nome_remetente = obter_apelido(query.from_user.id, query.from_user.username)[0]
         avisou_destinatario = True

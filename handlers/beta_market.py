@@ -31,11 +31,12 @@ async def trade(update,ctx):
 
 async def callback_trade(update,ctx):
     q=update.callback_query;_,action,ident=q.data.split('|');uid=q.from_user.id
+    if action not in ('accept','reject'):raise ValueError('Ação inválida.')
     with tx() as cur:
         cur.execute('SELECT sender,recipient,give,want,status FROM beta_trades WHERE id=%s',(int(ident),));r=cur.fetchone()
         if not r or r[1]!=uid:raise ValueError('Apenas o destinatário pode responder.')
         lock_users(cur,r[0],r[1]);cur.execute('SELECT status FROM beta_trades WHERE id=%s FOR UPDATE',(int(ident),))
-        if cur.fetchone()[0]!='pending':raise ValueError('Proposta encerrada.')
+        if cur.fetchone()[0]!='pending':raise ValueError('Proposta encerrada; nenhuma transferência repetida.')
         if action=='accept':
             left,right=json_items(r[2]),json_items(r[3]);meta={c['id']:c for c in catalog(cur)};check_trade(left,right,meta)
             for owner,items in [(r[0],left),(r[1],right)]:
@@ -87,7 +88,14 @@ async def market_trade(update,ctx):
         lock_users(cur,uid,owner[0]);cur.execute('SELECT card,quantity,accepted,active FROM beta_market WHERE id=%s FOR UPDATE',(int(ident),));listing=cur.fetchone()
         cid,n=next(iter(right.items()))
         if not listing or not listing[3] or cid!=listing[0] or n>listing[1]:raise ValueError('Oferta sem esse estoque.')
+        from .transfer_safety import claim,operation_key
+        q=getattr(update,'callback_query',None)
+        if q:
+            key=operation_key('sintoniza',uid,q.message.chat.id,q.message.message_id)
+            if not claim(cur,key,uid,'sintoniza'):raise ValueError('Esta confirmação já foi processada; nenhuma carta foi transferida novamente.')
         meta={c['id']:c for c in catalog(cur)};check_trade(left,right,meta)
+        stock=inventory(cur,uid)
+        if any(stock.get(cid,0)<n for cid,n in left.items()):raise ValueError('Faltam cópias livres; troca não realizada.')
         if listing[2] and any(listing[2].casefold() not in [t.casefold() for t in meta[c]['tags']] for c in left):raise ValueError('O colecionador não autorizou as tags dessas cartas.')
         # Libera somente as cópias negociadas antes de retirá-las da reserva.
         cur.execute('UPDATE beta_market SET quantity=quantity-%s,active=(quantity>%s) WHERE id=%s',(n,n,int(ident)))

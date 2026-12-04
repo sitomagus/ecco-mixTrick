@@ -59,7 +59,8 @@ def alert_text(d):
         f"👤 @{escape(d['username']) or 'sem_username'} · <code>{d['user']}</code>\n"
         f"🧭 {escape(d['flow'])} · {escape(d['action'])}\n🔘 {escape(d['button'])}\n"
         f"🕒 {when}\n📍 Chat <code>{d['chat']}</code> · mensagem {d['message']}\n"
-        f"🔎 Referência <code>{d['operation']}</code>\n\n"
+        f"🔎 Referência <code>{d['operation']}</code>\n"
+        f"⚑ {escape(d.get('reason','Frequência elevada'))}\n\n"
         f"<blockquote>{d['same_button_3s']} cliques neste botão em 3 s\n{d['clicks_10s']} cliques do jogador em 10 s</blockquote>\n\n"
         'Sinal para revisão, sem acusação ou banimento automático. Conta apenas solicitações recebidas pelo bot.')
 

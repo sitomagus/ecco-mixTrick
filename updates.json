@@ -176,6 +176,17 @@
       "pages": [
         "🛡️ <b>Destino dos alertas de segurança</b>\n\nO grupo informado pelo proprietário foi configurado como destino padrão dos alertas de cliques suspeitos. O bot precisa participar dele com permissão para enviar mensagens.\n\n<blockquote>ADMIN_SECURITY_CHAT_ID continua permitindo substituir o destino. Um valor vazio desativa o envio, preservando os registros no banco.</blockquote>\n\n/seguranca, exclusivo do superadmin, exporta os alertas e tenta entregar os pendentes. Esta configuração não envia mensagens de teste nem implementa a proteção transacional das transferências."
       ]
+    },
+    {
+      "id": "2026-12-04-recibos-transferencias",
+      "date": "2026-12-04",
+      "notify": true,
+      "standalone": true,
+      "preserve_previous": true,
+      "pages": [
+        "🛡️ <b>Confirmações repetidas e estoque</b>\n\nDoações passam a gravar um recibo único do painel na mesma transação que retira e entrega cartas. Repetir o botão, inclusive com outra quantidade, não executa novamente uma doação já confirmada. Painéis antigos pedem uma nova seleção.\n\n<blockquote>Sintoniza também registra recibo de confirmação e confere o estoque do pagador antes de creditar qualquer carta. Trocas diretas continuam validando destinatário e estado sob bloqueio.</blockquote>\n\nA mudança não altera saldos ou inventários existentes.",
+        "🚨 <b>Tentativas bloqueadas geram registros</b>\n\nRepetições de trocas encerradas, aceite por pessoa indevida e confirmações de doações expiradas ou antigas geram alertas próprios, sem depender do limite de muitos cliques. Os handlers do Sintoniza e das trocas em lote também registram recusas de confirmação.\n\n<blockquote>Uma operação/motivo gera um alerta, evitando inundação por repetições. O destino continua sendo o grupo administrativo configurado.</blockquote>\n\nO registro diferencia tentativa bloqueada de prova de clonagem. A política completa de uma negociação ativa por participante ainda não está nesta versão."
+      ]
     }
   ]
 }
