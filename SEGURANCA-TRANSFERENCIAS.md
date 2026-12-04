@@ -4,7 +4,7 @@ Este commit implementa observação de cliques, não a reestruturação transaci
 
 ## Alertas
 
-Configure `ADMIN_SECURITY_CHAT_ID` com o ID negativo do grupo administrativo e inclua o bot com permissão para enviar mensagens. Sem destino, os alertas permanecem no banco. `/seguranca`, exclusivo de superadmin, exporta os últimos 200 alertas e tenta entregar os pendentes. Um novo alerta também tenta entregar até 20 pendentes. Não existe envio ao Telegram antes da configuração do destino.
+O destino padrão autorizado é `-5316431616`. Inclua o bot nesse grupo com permissão para enviar mensagens. `ADMIN_SECURITY_CHAT_ID` pode substituir o destino; um valor vazio desativa o envio. Sem destino, os alertas permanecem no banco. `/seguranca`, exclusivo de superadmin, exporta os últimos 200 alertas e tenta entregar os pendentes. Um novo alerta também tenta entregar até 20 pendentes. Não existe envio ao Telegram antes da configuração do destino.
 
 São contados callbacks únicos recebidos: 10 no mesmo botão/mensagem em 3 segundos, ou 30 em qualquer botão em 10 segundos. O jogador pode gerar no máximo um alerta a cada 30 segundos. Os demais cliques continuam registrados, inclusive os de outros fluxos. O registro precede os bloqueios de permissão/dono. Reentrega do mesmo callback ID não aumenta a contagem. Não é possível observar toques que não chegaram ao Telegram/bot.
 

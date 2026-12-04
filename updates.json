@@ -166,6 +166,16 @@
       "pages": [
         "🛡️ <b>Observação de cliques suspeitos</b>\n\nO bot registra callbacks recebidos e identifica concentrações por jogador e botão. O alerta inclui usuário, fluxo, ação, rótulo, chat, mensagem, horário e contagens. Reentregar o mesmo callback não aumenta a contagem.\n\n<blockquote>Configure ADMIN_SECURITY_CHAT_ID para enviar ao grupo da equipe. Sem destino, os alertas ficam no banco. /seguranca exporta os últimos 200, apenas para superadmin.</blockquote>\n\nMuitos cliques são um sinal para análise, sem banimento automático. Este commit não implementa ainda a nova arquitetura de transferências nem comprova proteção contra clonagem."
       ]
+    },
+    {
+      "id": "2026-12-04-destino-alertas",
+      "date": "2026-12-04",
+      "notify": true,
+      "standalone": true,
+      "preserve_previous": true,
+      "pages": [
+        "🛡️ <b>Destino dos alertas de segurança</b>\n\nO grupo informado pelo proprietário foi configurado como destino padrão dos alertas de cliques suspeitos. O bot precisa participar dele com permissão para enviar mensagens.\n\n<blockquote>ADMIN_SECURITY_CHAT_ID continua permitindo substituir o destino. Um valor vazio desativa o envio, preservando os registros no banco.</blockquote>\n\n/seguranca, exclusivo do superadmin, exporta os alertas e tenta entregar os pendentes. Esta configuração não envia mensagens de teste nem implementa a proteção transacional das transferências."
+      ]
     }
   ]
 }

@@ -68,9 +68,14 @@ def pending():
         cur.execute('SELECT id,details FROM security_alerts WHERE NOT sent ORDER BY id LIMIT 20')
         return cur.fetchall()
 
+DEFAULT_SECURITY_CHAT_ID='-5316431616'
+
+def destination_id():
+    return os.getenv('ADMIN_SECURITY_CHAT_ID',DEFAULT_SECURITY_CHAT_ID).strip()
+
 _delivery_lock=asyncio.Lock()
 async def deliver(bot):
-    destination=os.getenv('ADMIN_SECURITY_CHAT_ID','').strip()
+    destination=destination_id()
     if not destination:return
     async with _delivery_lock:
         for ident,details in await asyncio.to_thread(pending):
@@ -97,5 +102,5 @@ async def report(update,ctx):
         rows=cur.fetchall()
     data='\n'.join(json.dumps(dict(at=r[0].isoformat(),user=r[1],details=r[2],sent=r[3]),ensure_ascii=False) for r in rows)
     await update.effective_message.reply_document(io.BytesIO(data.encode()),filename='atividade-suspeita.jsonl',
-        caption='Últimos 200 alertas. Destino '+('configurado.' if os.getenv('ADMIN_SECURITY_CHAT_ID') else 'não configurado; registros permanecem no banco.'))
+        caption='Últimos 200 alertas. Destino '+('configurado.' if destination_id() else 'não configurado; registros permanecem no banco.'))
     await deliver(ctx.bot)

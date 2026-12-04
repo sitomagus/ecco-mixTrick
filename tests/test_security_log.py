@@ -42,3 +42,9 @@ class DeliveryTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(log,'record',side_effect=RuntimeError('db down')),patch.object(log,'deliver',new=AsyncMock()) as delivery:
             await log.observe(N(callback_query=query()),N(bot=N()))
             delivery.assert_not_called()
+
+class DestinationTests(unittest.TestCase):
+    def test_authorized_default_and_explicit_disable(self):
+        with patch.dict('os.environ',{},clear=True):self.assertEqual(log.destination_id(),'-5316431616')
+        with patch.dict('os.environ',{'ADMIN_SECURITY_CHAT_ID':''}):self.assertEqual(log.destination_id(),'')
+        with patch.dict('os.environ',{'ADMIN_SECURITY_CHAT_ID':'-100123'}):self.assertEqual(log.destination_id(),'-100123')
