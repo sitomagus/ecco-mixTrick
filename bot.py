@@ -1623,6 +1623,8 @@ async def main():
     app.add_handler(CommandHandler("editcat", cmd_edit_cat))
     app.add_handler(CommandHandler("editsub", cmd_edit_sub))
     app.add_handler(CommandHandler("delcarta", cmd_del_carta))
+    app.add_handler(CommandHandler("delnome", cmd_delnome))
+    app.add_handler(CallbackQueryHandler(callback_delnome, pattern=r"^delnome\|"))
     app.add_handler(CommandHandler("deleteall", cmd_deleteall))
     app.add_handler(CallbackQueryHandler(callback_deleteall, pattern=r"^deleteall\|"))
     app.add_handler(CallbackQueryHandler(callback_moverartista, pattern=r"^mvartist\|"))
@@ -1735,12 +1737,13 @@ from handlers import text_editor as _text_editor_handlers
 from handlers import admin_studio as _admin_studio_handlers
 from handlers import subscription as _subscription_handlers
 from handlers import vitrine as _vitrine_handlers
+from handlers import name_delete as _name_delete_handlers
 
 _HANDLER_MODULES = (
     _player_handlers, _spin_handlers, _catalog_handlers, _economy_handlers,
     _trading_handlers, _card_studio_handlers, _category_handlers,
     _text_editor_handlers, _admin_studio_handlers, _subscription_handlers,
-    _vitrine_handlers,
+    _vitrine_handlers, _name_delete_handlers,
 )
 for _handler_module in _HANDLER_MODULES:
     _handler_module.bind_namespace(globals())

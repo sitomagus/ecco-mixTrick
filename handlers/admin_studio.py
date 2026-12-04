@@ -30,7 +30,9 @@ Para nomes já existentes, letras maiúsculas/minúsculas não importam: o bot m
 
 Use <code>/catalogo</code> para conferir as cartas cadastradas e <code>/filtrartier</code> para filtrar por tier. No Studio, <b>Mover artista/personagem</b> transfere o conjunto para outro caminho sem recadastrar as imagens.
 
-<code>/delcarta ID</code> exclui uma carta pelo ID; o editor também oferece a exclusão na tela da carta.""",
+<code>/delcarta ID</code> exclui uma carta pelo ID; o editor também oferece a exclusão na tela da carta.
+
+<code>/delnome Nome completo</code> mostra a prévia para excluir um nome e todas as suas cartas de uma vez, incluindo tiers e eventos. Sem nome, abre uma lista paginada. Também disponível em <b>Excluir nome completo</b> no Studio e no editor da carta. Exige permissão de cartas e confirmação: remove cópias nos inventários, wishlist, curtidas, marcos e tags padrão desse nome; cancela trocas pendentes. Não pode ser desfeito pelo bot.""",
     """🏷️ <b>4/5 · Tags: padrões e versões</b>
 
 Cada nome tem até <b>3 tags padrão</b>. As cartas acompanham esse padrão automaticamente. Tags não alteram categoria, subcategoria ou sub-subcategoria.
@@ -114,6 +116,7 @@ def _studio_teclado(page: int, user_id: int) -> InlineKeyboardMarkup:
                 a,ca,b,cb=routes[key]; botoes.append([InlineKeyboardButton(a,callback_data=ca)] if not b else [InlineKeyboardButton(a,callback_data=ca),InlineKeyboardButton(b,callback_data=cb)])
             if "cartas" in allowed:
                 botoes.append([InlineKeyboardButton("🔎 Filtrar cartas por Tier", callback_data="studio_ui|filter_tier")])
+                botoes.append([InlineKeyboardButton("🗑️ Excluir nome completo", callback_data="delnome|page|0")])
         elif page==1:
             if "textos" in allowed: botoes.append([InlineKeyboardButton("📝 Textos públicos",callback_data="studio_go|textos")])
             if "tags" in allowed: botoes.append([InlineKeyboardButton("🏷️ Gerenciar tags",callback_data="studio_ui|tags")])
@@ -137,6 +140,7 @@ def _studio_teclado(page: int, user_id: int) -> InlineKeyboardMarkup:
         ]
         if tem_permissao(user_id, "cartas"):
             botoes.append([InlineKeyboardButton("🔎 Filtrar cartas por Tier", callback_data="studio_ui|filter_tier")])
+            botoes.append([InlineKeyboardButton("🗑️ Excluir nome completo", callback_data="delnome|page|0")])
     elif page == 1:
         botoes = [
             [InlineKeyboardButton("📝 Textos públicos", callback_data="studio_go|textos")],

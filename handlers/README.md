@@ -12,6 +12,7 @@ Os fluxos do bot foram distribuídos assim:
 - `economy.py`: wishlist, loja, venda de cartas e consulta de carta.
 - `trading.py`: inventário, trocas e doações.
 - `card_studio.py`: cadastro e edição de cartas.
+- `name_delete.py`: exclusão completa por nome, com lista paginada, prévia e confirmação vinculada ao administrador.
 - `categories.py`: criação e edição de categorias e subcategorias.
 - `text_editor.py`: editor de textos públicos e do Studio.
 - `admin_studio.py`: painel Studio, equipe, permissões, banimentos, molduras e ações administrativas.

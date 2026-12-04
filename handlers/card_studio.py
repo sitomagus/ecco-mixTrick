@@ -1392,6 +1392,7 @@ def _montar_menu_edicao(d: dict) -> tuple[str, InlineKeyboardMarkup]:
             InlineKeyboardButton("🔙 Lista de Cartas", callback_data="ed_back_list"),
         ],
         [InlineKeyboardButton("🗑️ Excluir esta carta", callback_data="ed_delete")],
+        [InlineKeyboardButton("🗑️ Excluir nome e todas as cartas", callback_data=f"delnome|pick|{d['id']}")],
         [InlineKeyboardButton("🛠️ Voltar ao Studio", callback_data="studio_menu")],
         [
             InlineKeyboardButton("❌ Cancelar", callback_data="ed_cancel"),
