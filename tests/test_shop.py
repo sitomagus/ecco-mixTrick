@@ -25,6 +25,8 @@ def run(coro):
 class Cursor:
     def __init__(self,db):self.db=db;self.cur=db.cursor()
     def execute(self,sql,params=()):
+        if sql.startswith('SET LOCAL '):return
+        if sql.startswith('SELECT pg_advisory_xact_lock'):return
         sql=sql.replace('::jsonb','')
         if 'FOR UPDATE' in sql and not self.db.in_transaction:self.db.execute('BEGIN')
         sql=sql.replace(' FOR UPDATE','').replace(' ILIKE ',' LIKE ').replace('=ANY(%s)',' IN (__list__)')
@@ -44,8 +46,11 @@ class Cursor:
 class Connection:
     def __init__(self):
         self.db=sqlite3.connect(':memory:')
+        self.db.create_function('clock_timestamp',0,lambda:__import__('datetime').datetime.now(__import__('datetime').timezone.utc).strftime('%Y-%m-%d %H:%M:%S'))
         self.db.create_function('ecco_usa_tiers',5,lambda cat,sub,ss,name,event:int(name!='Unit' and event is None))
         self.db.executescript("""
+        CREATE TABLE negotiation_sessions(token TEXT PRIMARY KEY,kind TEXT,source INTEGER,destination INTEGER,status TEXT DEFAULT 'active',phase TEXT DEFAULT 'draft',expires TEXT DEFAULT (datetime('now','+15 minutes')));
+        CREATE TABLE negotiation_participants(user_id INTEGER PRIMARY KEY,token TEXT);
         CREATE TABLE beta_events(version TEXT,user_id INTEGER,kind TEXT,details TEXT);
         CREATE TABLE transfer_receipts(operation TEXT PRIMARY KEY,user_id INTEGER,kind TEXT);
         CREATE TABLE beta_market(id INTEGER PRIMARY KEY,owner INTEGER,card INTEGER,quantity INTEGER,accepted TEXT,active BOOLEAN);

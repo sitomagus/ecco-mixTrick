@@ -48,11 +48,15 @@ class DonationIntegrationTests(unittest.TestCase):
         from handlers.transfer_safety import atomic_donation
         conn=Connection();self.addCleanup(conn.db.close)
         with patch.dict(S,{'get_db':lambda:conn,'_retirar_inventario':trading._retirar_inventario,'_adicionar_inventario':trading._adicionar_inventario}):
-            self.assertEqual(atomic_donation(1,2,1,3,'one'),'Miku')
-            self.assertIsNone(atomic_donation(1,2,1,3,'one'))
+            from handlers.negotiations import begin
+            from handlers.beta_common import tx
+            with tx() as cur:token=begin(cur,1,2,'donation')
+            self.assertEqual(atomic_donation(1,2,1,3,'one',token),'Miku')
+            with self.assertRaises(ValueError):atomic_donation(1,2,1,3,'one',token)
             self.assertEqual(conn.db.execute('SELECT quantidade FROM inventario WHERE user_id=1 AND carta_id=1').fetchone()[0],27)
             self.assertEqual(conn.db.execute('SELECT quantidade FROM inventario WHERE user_id=2 AND carta_id=1').fetchone()[0],23)
+            with tx() as cur:token=begin(cur,1,2,'donation')
             with patch.dict(S,{'_adicionar_inventario':lambda *a:(_ for _ in ()).throw(RuntimeError('fail'))}):
-                with self.assertRaises(RuntimeError):atomic_donation(1,2,1,5,'two')
+                with self.assertRaises(RuntimeError):atomic_donation(1,2,1,5,'two',token)
             self.assertEqual(conn.db.execute('SELECT quantidade FROM inventario WHERE user_id=1 AND carta_id=1').fetchone()[0],27)
             self.assertEqual(conn.db.execute("SELECT COUNT(*) FROM transfer_receipts WHERE operation='two'").fetchone()[0],0)

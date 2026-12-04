@@ -10,7 +10,9 @@ from handlers.beta_common import S
 class Cursor:
     def __init__(self,conn):self.conn=conn;self.cur=conn.db.cursor()
     def execute(self,sql,args=()):
+        if sql.startswith('SET LOCAL '):return
         if sql.startswith('LOCK TABLE'):self.conn.locked=True;return
+        if sql.startswith('SELECT pg_advisory_xact_lock'):return
         if self.conn.fail and sql=='DELETE FROM beta_obtencoes':raise RuntimeError('injected')
         self.cur.execute(sql.replace('%s','?').replace('::jsonb',''),args)
     def close(self):self.cur.close()

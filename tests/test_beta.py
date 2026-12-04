@@ -72,7 +72,7 @@ class TransactionTests(unittest.TestCase):
         CREATE TABLE weekly_sets(user_id INTEGER,week TEXT,offers TEXT,PRIMARY KEY(user_id,week));
         CREATE TABLE beta_obtencoes(user_id INTEGER,carta_id INTEGER,quantidade INTEGER,PRIMARY KEY(user_id,carta_id));
         CREATE TABLE public_drafts(id INTEGER PRIMARY KEY,release TEXT,owner INTEGER,body TEXT,status TEXT DEFAULT 'draft',channel_message INTEGER);
-        CREATE TABLE beta_trades(id INTEGER PRIMARY KEY,sender INTEGER,recipient INTEGER,give TEXT,want TEXT,status TEXT DEFAULT 'pending');
+        CREATE TABLE beta_trades(id INTEGER PRIMARY KEY,sender INTEGER,recipient INTEGER,give TEXT,want TEXT,status TEXT DEFAULT 'pending',session_token TEXT);
         ''')
         self.before=dict(common.S)
         common.configure(dict(get_db=lambda:self.conn,_retirar_inventario=trading._retirar_inventario,
@@ -191,19 +191,23 @@ class TransactionTests(unittest.TestCase):
         self.conn.db.execute('INSERT INTO inventario VALUES(8,2,9,1)')
         self.conn.db.execute("INSERT INTO beta_market VALUES(1,2,9,1,'Liyue',TRUE)");self.conn.commit()
         self.ctx.args=['1,','1x2','-','9']
-        run(market.market_trade(self.update,self.ctx))
+        from handlers.negotiations import begin
+        with common.tx() as cur:self.session=begin(cur,1,2,'sintoniza')
+        run(market.market_trade(self.update,self.ctx,self.session))
         self.assertEqual(self.conn.db.execute('SELECT quantidade FROM inventario WHERE user_id=1 AND carta_id=1').fetchone()[0],28)
         self.assertEqual(self.conn.db.execute('SELECT quantidade FROM inventario WHERE user_id=1 AND carta_id=9').fetchone()[0],1)
         self.assertEqual(self.conn.db.execute('SELECT quantity,active FROM beta_market').fetchone(),(0,0))
-        with self.assertRaises(ValueError):run(market.market_trade(self.update,self.ctx))
+        with self.assertRaises(ValueError):run(market.market_trade(self.update,self.ctx,self.session))
         self.assertEqual(self.conn.db.execute('SELECT COUNT(*) FROM beta_obtencoes').fetchone()[0],0)
 
     def test_market_partial_failure_rolls_back_stock_and_reservation(self):
         self.conn.db.execute('INSERT INTO inventario VALUES(8,2,9,1)')
         self.conn.db.execute("INSERT INTO beta_market VALUES(1,2,9,1,'',TRUE)");self.conn.commit()
         self.ctx.args=['1,','1x2','-','9']
+        from handlers.negotiations import begin
+        with common.tx() as cur:self.session=begin(cur,1,2,'sintoniza')
         with patch.dict(common.S,{'_adicionar_inventario':lambda *a:(_ for _ in ()).throw(RuntimeError('injected'))}):
-            with self.assertRaises(RuntimeError):run(market.market_trade(self.update,self.ctx))
+            with self.assertRaises(RuntimeError):run(market.market_trade(self.update,self.ctx,self.session))
         self.assertEqual(self.conn.db.execute('SELECT quantity,active FROM beta_market').fetchone(),(1,1))
         self.assertEqual(self.conn.db.execute('SELECT quantidade FROM inventario WHERE id=1').fetchone()[0],30)
 
@@ -241,7 +245,8 @@ class StudioTests(unittest.TestCase):
     def test_latest_notice_only_new_scope_and_public_summary(self):
         release=next(r for r in reversed(__import__('json').loads((__import__('pathlib').Path('updates.json')).read_text(encoding='utf-8'))['releases']) if r.get('public_summary'))
         self.assertTrue(release['standalone']);self.assertTrue(release['preserve_previous'])
-        self.assertIn('/semanal',release['public_summary'])
+        self.assertIn('/mixar',release['public_article'])
+        self.assertIn('/cancelarnegociacao',release['public_summary'])
         self.assertNotIn('0,1%',release['public_summary'])
         self.assertTrue(all(len(page)<750 for page in release['pages']))
 

@@ -103,7 +103,7 @@ class AccessTests(unittest.TestCase):
         run(access.handler_admin_silencioso(update(data='evento|abrir|1|1'), NS()))
 
     def test_console_covers_registered_commands(self):
-        public = set('start ajuda comandos comados info apelido perfil casar divorciar meuid mixar girar catalogo cartas artista ranking top colecao col vitrine tag carta trocar doar wishlist loja eventos natalpresente pular cancelar cancel'.split())
+        public = set('start ajuda comandos comados info apelido perfil casar divorciar meuid mixar girar catalogo cartas artista ranking top colecao col vitrine tag carta trocar doar wishlist loja eventos natalpresente pular cancelar cancel cancelarnegociacao'.split())
         registered = set()
         for name in ('bot.py', 'eventos.py'):
             tree = ast.parse(Path(name).read_text(encoding='utf-8'))

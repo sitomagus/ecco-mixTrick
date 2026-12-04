@@ -139,17 +139,31 @@ async def cmd_trocar(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if total == 0:
         await msg.reply_text("Sua coleção está vazia; não há carta para oferecer.")
         return
+    from .negotiations import begin
+    from .beta_common import tx
+    try:
+        with tx() as cur:session_token=begin(cur,remetente.id,destinatario_id,'trade')
+    except ValueError as error:
+        await msg.reply_text(str(error));return
     context.user_data["tradeui"] = {
+        "session_token": session_token,
         "sender_id": remetente.id,
         "target_id": destinatario_id,
         "target_name": (target_alias or (f"@{target_username}" if target_username else str(destinatario_id))),
         "origin_group_id": msg.chat_id if msg.chat.type in ("group", "supergroup") else None,
     }
-    await msg.reply_text(
-        f"Escolha a carta que você oferece para <b>{esc(context.user_data['tradeui']['target_name'])}</b>:",
-        reply_markup=markup,
-        parse_mode="HTML",
-    )
+    try:
+        panel = await msg.reply_text(
+            f"Escolha a carta que você oferece para <b>{esc(context.user_data['tradeui']['target_name'])}</b>:",
+            reply_markup=markup,
+            parse_mode="HTML",
+        )
+        context.user_data["tradeui"].update(panel_id=panel.message_id,panel_chat=msg.chat_id)
+    except Exception:
+        from .negotiations import cancel
+        cancel(remetente.id,session_token)
+        context.user_data.pop('tradeui',None)
+        raise
 
 async def callback_troca_ui(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
@@ -157,6 +171,8 @@ async def callback_troca_ui(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not fluxo or fluxo.get("sender_id") != query.from_user.id:
         await query.answer("Esse menu de troca expirou.", show_alert=True)
         return
+    from .negotiations import validate_panel
+    if not await validate_panel(update,context,fluxo,'trade'):return
     partes = query.data.split("|")
     acao = partes[1]
     if acao == "search":
@@ -169,6 +185,8 @@ async def callback_troca_ui(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await _mostrar_resultados_inventario(query, context, dono_lista, "tradeui", context.user_data.get("tradeui_search_query", ""), int(partes[2]))
         return
     if acao == "cancel":
+        from .negotiations import cancel
+        cancel(query.from_user.id,fluxo.get('session_token'))
         context.user_data.pop("tradeui", None)
         await query.answer("Cancelado.")
         await query.edit_message_text("Proposta de troca cancelada.")
@@ -200,6 +218,8 @@ async def callback_troca_ui(update: Update, context: ContextTypes.DEFAULT_TYPE):
             fluxo["offered_id"] = carta_id
             _, markup, _, total = _montar_botoes_inventario(fluxo["target_id"], "tradeui")
             if total == 0:
+                from .negotiations import cancel
+                cancel(query.from_user.id,fluxo['session_token'])
                 await query.answer("Essa pessoa ainda não tem cartas para trocar.", show_alert=True)
                 context.user_data.pop("tradeui", None)
                 await query.edit_message_text("Troca cancelada: o destinatário ainda não possui cartas.")
@@ -222,6 +242,8 @@ async def callback_troca_ui(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if not pedida or not oferecida:
             cur.close()
             conn.close()
+            from .negotiations import cancel
+            cancel(query.from_user.id,fluxo['session_token'])
             await query.answer("Uma das cartas não está mais disponível.", show_alert=True)
             context.user_data.pop("tradeui", None)
             return
@@ -232,9 +254,14 @@ async def callback_troca_ui(update: Update, context: ContextTypes.DEFAULT_TYPE):
             cur.close(); conn.close()
             await query.answer("Carta de evento só pode ser trocada por tier 4, tier 5, SS+ ou outra carta de evento.", show_alert=True)
             return
+        from .negotiations import pending
+        try:pending(cur,fluxo.get('session_token'),query.from_user.id,fluxo['target_id'],'trade')
+        except ValueError as error:
+            conn.rollback();cur.close();conn.close()
+            await query.answer(str(error),show_alert=True);return
         cur.execute(
-            "INSERT INTO trocas (remetente_id, destinatario_id, carta_oferecida_id, carta_pedida_id, origin_chat_id) VALUES (%s, %s, %s, %s, %s) RETURNING id",
-            (query.from_user.id, fluxo["target_id"], fluxo["offered_id"], pedido_id, fluxo.get("origin_group_id")),
+            "INSERT INTO trocas (remetente_id, destinatario_id, carta_oferecida_id, carta_pedida_id, origin_chat_id, session_token) VALUES (%s, %s, %s, %s, %s, %s) RETURNING id",
+            (query.from_user.id, fluxo["target_id"], fluxo["offered_id"], pedido_id, fluxo.get("origin_group_id"), fluxo["session_token"]),
         )
         troca_id = cur.fetchone()[0]
         conn.commit()
@@ -258,6 +285,8 @@ async def callback_troca_ui(update: Update, context: ContextTypes.DEFAULT_TYPE):
         try:
             await context.bot.send_message(chat_id=fluxo["target_id"], text=texto, reply_markup=botoes, parse_mode="HTML")
         except Exception:
+            from .negotiations import cancel
+            cancel(query.from_user.id,fluxo['session_token'])
             conn = get_db()
             cur = conn.cursor()
             cur.execute("UPDATE trocas SET status = 'cancelada' WHERE id = %s", (troca_id,))
@@ -294,95 +323,18 @@ async def _avisar_troca_encerrada(bot, troca_id: int, rem_id: int, dest_id: int,
             pass
 
 async def callback_troca(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    query = update.callback_query
-    _, acao, troca_id_str = query.data.split("|")
-    troca_id = int(troca_id_str)
-    from .transfer_safety import suspicious
-    if acao not in ('aceitar','recusar'):
-        await suspicious(update,context,'acao_troca_invalida');return
-
-    conn = get_db()
-    cur = conn.cursor()
-    cur.execute("SELECT remetente_id, destinatario_id, carta_oferecida_id, carta_pedida_id, status, origin_chat_id FROM trocas WHERE id = %s FOR UPDATE", (troca_id,))
-    troca = cur.fetchone()
-
-    if not troca or troca[4] != "pendente":
-        await suspicious(update,context,"repeticao_troca_encerrada")
-        await query.answer("Essa troca já foi encerrada.", show_alert=True)
-        cur.close()
-        conn.close()
-        return
-
-    rem_id, dest_id, c_oferecida, c_pedida, _, origin_chat_id = troca
-
-    if acao == "recusar":
-        if query.from_user.id != dest_id:
-            await query.answer("Apenas o destinatário pode recusar essa proposta.", show_alert=True)
-            cur.close()
-            conn.close()
-            return
-        cur.execute("UPDATE trocas SET status = 'recusada' WHERE id = %s", (troca_id,))
-        conn.commit()
-        cur.close()
-        conn.close()
-        await query.answer("Troca recusada.")
-        await query.edit_message_text(renderizar_template(obter_texto_publico("troca_recusada"), troca_id=troca_id), parse_mode="HTML")
-        await _avisar_troca_encerrada(context.bot, troca_id, rem_id, dest_id, origin_chat_id, "foi recusada")
-        return
-
-    if query.from_user.id != dest_id:
-        await suspicious(update,context,"aceite_por_usuario_indevido")
-        await query.answer("Apenas quem recebeu a proposta pode aceitar!", show_alert=True)
-        cur.close()
-        conn.close()
-        return
-
-    cur.execute('SELECT user_id FROM usuarios WHERE user_id=ANY(%s) ORDER BY user_id FOR UPDATE',([rem_id,dest_id],))
-    cur.fetchall()
-    from handlers.beta_common import catalog
-    from handlers.beta_market import check_trade
-    try:check_trade({c_oferecida:1},{c_pedida:1},{c['id']:c for c in catalog(cur)})
+    query=update.callback_query
+    from .transfer_safety import atomic_legacy_trade,suspicious
+    try:
+        _,action,ident=query.data.split('|')
+        source,dest,origin,status=await asyncio.to_thread(atomic_legacy_trade,int(ident),query.from_user.id,action)
     except ValueError as error:
-        conn.rollback();cur.close();conn.close()
-        await query.answer(str(error),show_alert=True)
-        return
-    cur.execute("SAVEPOINT trade_transfer")
-    if not _retirar_inventario(cur, rem_id, c_oferecida, 1) or not _retirar_inventario(cur, dest_id, c_pedida, 1):
-        cur.execute("ROLLBACK TO SAVEPOINT trade_transfer")
-        cur.execute("UPDATE trocas SET status = 'cancelada' WHERE id = %s", (troca_id,))
-        conn.commit()
-        cur.close()
-        conn.close()
-        await query.answer("Falta uma das cartas no inventário!", show_alert=True)
-        await query.edit_message_text(f"⚠️ Troca #{troca_id} cancelada por falta de cartas.")
-        return
-    cur.execute("RELEASE SAVEPOINT trade_transfer")
-
-    _adicionar_inventario(cur, dest_id, c_oferecida, 1)
-    _adicionar_inventario(cur, rem_id, c_pedida, 1)
-    conquistas_destino, _ = registrar_conquistas_vitrine(cur, dest_id, [c_oferecida])
-    conquistas_remetente, _ = registrar_conquistas_vitrine(cur, rem_id, [c_pedida])
-    from handlers.beta_store import event
-    event(cur,rem_id,'trade',other=dest_id,give={c_oferecida:1},receive={c_pedida:1})
-    event(cur,dest_id,'trade',other=rem_id,give={c_pedida:1},receive={c_oferecida:1})
-    cur.execute("UPDATE trocas SET status = 'aceita' WHERE id = %s", (troca_id,))
-    conn.commit()
-    cur.close()
-    conn.close()
-
-    await query.answer("Troca concluída!")
-    await query.edit_message_text(renderizar_template(obter_texto_publico("troca_aceita"), troca_id=troca_id), parse_mode="HTML")
-    for user_id, conquistas in ((dest_id, conquistas_destino), (rem_id, conquistas_remetente)):
-        if conquistas:
-            try:
-                await context.bot.send_message(
-                    chat_id=user_id,
-                    text=_texto_recompensas_vitrine(conquistas),
-                    parse_mode="HTML",
-                )
-            except Exception:
-                pass
-    await _avisar_troca_encerrada(context.bot, troca_id, rem_id, dest_id, origin_chat_id, "foi aceita")
+        await suspicious(update,context,str(error))
+        await query.answer(str(error),show_alert=True);return
+    await query.answer('Troca concluída!' if status=='aceita' else 'Proposta recusada.')
+    template='troca_aceita' if status=='aceita' else 'troca_recusada'
+    await query.edit_message_text(renderizar_template(obter_texto_publico(template),troca_id=ident),parse_mode='HTML')
+    await _avisar_troca_encerrada(context.bot,int(ident),source,dest,origin,'foi aceita' if status=='aceita' else 'foi recusada')
 
 async def cmd_doar(update: Update, context: ContextTypes.DEFAULT_TYPE):
     msg = update.effective_message
@@ -410,15 +362,29 @@ async def cmd_doar(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await msg.reply_text("Sua coleção está vazia; não há carta para doar.")
         return
     nome_destino = apelido or (f"@{username}" if username else str(destino_id))
+    from .negotiations import begin
+    from .beta_common import tx
+    try:
+        with tx() as cur:session_token=begin(cur,user.id,destino_id,'donation')
+    except ValueError as error:
+        await msg.reply_text(str(error));return
     context.user_data["doarui"] = {
+        "session_token": session_token,
         "sender_id": user.id, "target_id": destino_id, "target_name": nome_destino,
         "origin_group_id": msg.chat_id if msg.chat.type in ("group", "supergroup") else None,
     }
-    await msg.reply_text(
-        renderizar_template(obter_texto_publico("doacao_prompt"), destinatario=esc(nome_destino)),
-        reply_markup=markup,
-        parse_mode="HTML",
-    )
+    try:
+        panel = await msg.reply_text(
+            renderizar_template(obter_texto_publico("doacao_prompt"), destinatario=esc(nome_destino)),
+            reply_markup=markup,
+            parse_mode="HTML",
+        )
+        context.user_data["doarui"].update(panel_id=panel.message_id,panel_chat=msg.chat_id)
+    except Exception:
+        from .negotiations import cancel
+        cancel(user.id,session_token)
+        context.user_data.pop('doarui',None)
+        raise
 
 async def callback_doarui(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
@@ -429,6 +395,8 @@ async def callback_doarui(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await suspicious(update,context,'confirmacao_doacao_expirada')
         await query.answer("Esse menu de doação expirou.", show_alert=True)
         return
+    from .negotiations import validate_panel
+    if not await validate_panel(update,context,fluxo,'donation'):return
     partes = query.data.split("|")
     acao = partes[1]
     if acao == "search":
@@ -440,6 +408,8 @@ async def callback_doarui(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await _mostrar_resultados_inventario(query, context, query.from_user.id, "doarui", context.user_data.get("doarui_search_query", ""), int(partes[2]))
         return
     if acao == "cancel":
+        from .negotiations import cancel
+        cancel(query.from_user.id,fluxo.get('session_token'))
         context.user_data.pop("doarui", None)
         await query.answer("Cancelado.")
         await query.edit_message_text("Doação cancelada.")
@@ -498,7 +468,7 @@ async def callback_doarui(update: Update, context: ContextTypes.DEFAULT_TYPE):
         from .transfer_safety import atomic_donation,operation_key,suspicious
         key=operation_key('donation',query.from_user.id,query.message.chat.id,query.message.message_id)
         try:
-            name=await asyncio.to_thread(atomic_donation,query.from_user.id,fluxo['target_id'],fluxo['carta_id'],quantidade,key)
+            name=await asyncio.to_thread(atomic_donation,query.from_user.id,fluxo['target_id'],fluxo['carta_id'],quantidade,key,fluxo.get('session_token'))
         except ValueError as error:
             await suspicious(update,context,'estoque_doacao_indisponivel')
             await query.answer(str(error),show_alert=True);return

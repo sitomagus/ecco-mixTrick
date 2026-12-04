@@ -13,6 +13,7 @@ SECTIONS=[
         ('wishlist [pessoa]','Editar sua wishlist ou consultar a de outra pessoa.'),
         ('trocar @pessoa ou apelido','Propor uma troca com aceite ou recusa.'),
         ('doar @pessoa ou apelido','Escolher cartas e quantidades para doar.'),
+        ('cancelarnegociacao','Encerrar sua negociação e liberar os dois participantes. Expira em 15 min.'),
     ]),
     ('📡 <b>Sintoniza</b>',[
         ('sintoniza [nome ou ID]','Encontrar ofertas e revisar uma troca pelos botões.'),

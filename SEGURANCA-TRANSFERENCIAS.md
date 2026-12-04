@@ -1,43 +1,36 @@
-# Transferências: mapa de riscos e observação
+# Transferências e mixes: proteção e observação
 
-Este commit implementa observação de cliques, não a reestruturação transacional das transferências. Muitos cliques não demonstram clonagem. Não há banimento automático.
+## Sessões e consistência
 
-## Alertas
+Uma sessão persistente ocupa os dois participantes desde a abertura válida de troca, doação ou revisão de Sintoniza. A chave primária de `negotiation_participants.user_id` impede duas sessões para a mesma pessoa. Ofertas passivas não ocupam sessão. `/cancelarnegociacao` funciona para qualquer participante, inclusive após reinício. A validade é de 15 minutos pelo relógio do banco; a próxima abertura limpa sessões vencidas. Uma confirmação vencida é sempre recusada, mesmo antes dessa limpeza.
 
-O destino padrão autorizado é `-5316431616`. Inclua o bot nesse grupo com permissão para enviar mensagens. `ADMIN_SECURITY_CHAT_ID` pode substituir o destino; um valor vazio desativa o envio. Sem destino, os alertas permanecem no banco. `/seguranca`, exclusivo de superadmin, exporta os últimos 200 alertas e tenta entregar os pendentes. Um novo alerta também tenta entregar até 20 pendentes. Não existe envio ao Telegram antes da configuração do destino.
+Todos os caminhos de negociação adquirem primeiro o bloqueio consultivo do domínio, depois as contas em ordem crescente e então proposta/inventário. Esse bloqueio serializa transações de negociação curtas entre instâncias. Não há chamada ao Telegram durante a liquidação financeira. Débitos, créditos, eventos, recibos e encerramento pertencem ao mesmo commit; falhas revertem tudo. O estoque livre desconta reservas de ofertas. Propostas anteriores sem sessão não podem ser aceitas.
 
-São contados callbacks únicos recebidos: 10 no mesmo botão/mensagem em 3 segundos, ou 30 em qualquer botão em 10 segundos. O jogador pode gerar no máximo um alerta a cada 30 segundos. Os demais cliques continuam registrados, inclusive os de outros fluxos. O registro precede os bloqueios de permissão/dono. Reentrega do mesmo callback ID não aumenta a contagem. Não é possível observar toques que não chegaram ao Telegram/bot.
+Não há reserva de estoque em rascunhos diretos: o estoque é reconferido ao aceitar. Gastá-lo em outra função pode impedir a troca, sem entregar apenas um lado. Cancelar ou expirar libera participantes, sem alterar o inventário.
 
-O alerta inclui ID e username, fluxo, ação, rótulo do botão, chat/mensagem, horário de São Paulo e contagem. Tokens de confirmação são substituídos por referência hash. O resultado financeiro não é inferido desses cliques. O banco de alertas deve permanecer restrito à equipe. Não encaminhar esses arquivos ao canal público.
+## Mixes
 
-O envio usa fila persistente. Falha de envio mantém o alerta pendente. Uma queda após enviar e antes de registrar a confirmação pode repetir o alerta: isso não repete uma transferência. No momento, não há atualização contínua de uma mensagem de alerta já enviada nem contagem de cliques feitos em comandos de texto.
+`mix_panels` guarda o painel atual por pessoa. Abrir outro invalida o anterior, inclusive em outro chat. O painel vence em 15 minutos. A mesma transação bloqueia a conta, valida/consome o painel, grava o recibo, desconta saldo, adiciona cartas e registra progresso. Uma resposta perdida após commit não repete a operação; a coleção continua com as cartas recebidas. Eventos também usam recibo por painel, preservando sua seleção própria.
 
-## Cenários a bloquear na próxima etapa transacional
+O trabalho financeiro do mix roda fora do laço assíncrono. O envio de mídia só começa após commit. A espera por rede não segura o saldo. `/mixar` aceita apenas categorias principais, com quantidade máxima de 100 por pedido. Privacidade e liberação do catálogo são preservadas. Atualizações simultâneas foram limitadas a 16, com timeout de espera por bloqueio de 5 segundos e por consulta de 15 segundos nas transações de negociação/mix.
 
-| Cenário | Invariante necessária |
-|---|---|
-| Aceites simultâneos de ambos ou de aparelhos diferentes | Destinatário validado; transição pendente→concluída única no banco |
-| Repetição da doação após resposta perdida | Chave persistente de operação; uma retirada/entrega por operação |
-| Aceitar versus cancelar/expirar | Uma única decisão final sob bloqueio |
-| Duas propostas cruzadas | Ordem consistente de bloqueios; uma negociação por participante |
-| Doar, vender, trocar ou comprar usando o mesmo estoque | Reservas compartilhadas e saldo livre validado no commit |
-| Receber e imediatamente usar cartas da própria troca | Conferir ambos os estoques antes de creditar qualquer lado |
-| Falha entre retirada e entrega | Uma transação indivisível com rollback |
-| Banco concluiu, Telegram falhou | Reapresentar o resultado persistido; nunca repetir a transferência |
-| Reinício e múltiplos processos | Estado, unicidade e reservas persistentes; memória não é autoridade |
-| Botões antigos, parâmetros alterados, outro usuário | Vincular operação/dono/destinatário e revalidar tudo no servidor |
-| ID apagado, tier/tag alterados ou conta excluída | Revalidar condições e encerrar sem transferência parcial |
-| Quantidades negativas, zero, enormes, repetição do mesmo ID | Normalização, limites e quantidade positiva antes de movimentar |
-| Reset da economia concorrente | Invalidar operações antigas e preservar consistência do reset |
-| Inundação para prejudicar o monitoramento | Retenção/limpeza, limites de fila e capacidade precisam de política própria |
+O reset global limpa sessões e painéis além da economia; recibos antigos permanecem para invalidar confirmações antigas. A migração é automática na inicialização; nenhum reset de produção é necessário para ativar a proteção.
 
-Os casos exigem testes concorrentes contra PostgreSQL real, incluindo dois processos e falhas injetadas antes/depois do commit. Testes apenas com SQLite ou respostas simuladas não comprovam exclusão mútua em produção. A monitoração não substitui essas garantias. Os registros ainda não possuem limpeza automática; definir retenção antes de operação prolongada.
+## Observação e destino
 
+O grupo padrão autorizado é `-5316431616`; o bot precisa participar com permissão para enviar. `ADMIN_SECURITY_CHAT_ID` substitui o destino; vazio desativa o envio. `/seguranca`, exclusivo do superadmin, exporta os últimos 200 alertas e tenta entregar os pendentes. Mensagens são enviadas pelo bot depois da implantação, nunca pelo Telegram pessoal do proprietário.
 
-## Recibos de confirmação implementados
+Callbacks únicos são registrados antes da validação de dono. Dez cliques no mesmo botão em 3 segundos ou trinta em 10 segundos geram alerta, limitado a um alerta de frequência por pessoa a cada 30 segundos. Confirmações bloqueadas também geram alerta sem depender desse limiar, deduplicado por pessoa/operação/motivo. Incluem jogador, fluxo, botão, chat, mensagem, horário de São Paulo e contagens observadas. Tokens são substituídos por hashes.
 
-Doações usam chave persistente composta por tipo, remetente, chat e mensagem de confirmação. Quantidades diferentes no mesmo painel compartilham a chave. O recibo é inserido antes da retirada e confirmado junto com a entrega. Falhas revertem o recibo e os saldos; respostas do Telegram ocorrem após o commit. Sintoniza usa a mesma estratégia por mensagem de revisão. Recebimentos não podem financiar o pagamento da própria operação: o estoque original é verificado antes dos créditos.
+A fila de alertas fica no banco. Falha de envio mantém pendência; enviar e cair antes de marcar como entregue pode repetir o alerta, sem repetir transferência. Cliques que não chegaram ao bot não podem ser contados. Não há acusação ou banimento automático. Logs ainda não possuem limpeza automática. Monitoramento não substitui as regras transacionais.
 
-Trocas diretas/beta continuam com validação do destinatário e estado sob bloqueio da proposta. Ações desconhecidas são recusadas. Painéis de doação antigos são recusados por mensagem. Tentativas bloqueadas especificadas nas notas geram alertas sem limiar de frequência.
+## Validação isolada
 
-Os testes de recibos cobrem replays paralelos e rollback em um banco SQLite isolado. Isso não substitui validação concorrente contra PostgreSQL real. Ainda pendentes: uma negociação ativa por ambos os participantes, reservas duráveis de propostas diretas, expiração/cancelamento unificados e auditoria dos caminhos de eventos. Não há garantia de cobertura de todas as formas de abuso.
+`tests/test_postgres_concurrency.py` usa PostgreSQL real em loopback e schema aleatório descartável. Só roda quando `ECCO_TEST_PG_DSN` é definido; rejeita hosts remotos. Exemplo em um servidor local exclusivo de testes:
+
+    ECCO_TEST_PG_DSN=postgresql://postgres@127.0.0.1:55439/postgres
+    python -m unittest discover -s tests -p test_postgres_concurrency.py -v
+
+Cobre propostas cruzadas e de fluxos diferentes, replays de doação, aceite simultâneo dos dois lados, cancelamento concorrente, expiração com nova sessão, rollback após débito, lotes repetidos, autoclick de mix, categoria/privacidade, falha no envio depois do commit e rajada de callbacks registrada. Testes de interface cobrem menus antigos e seleção principal.
+
+Executado localmente com PostgreSQL 18.7; sem contas, tokens ou dados de produção. Isso valida os cenários listados e não é promessa de ausência de qualquer falha. A conferência da versão implantada e da entrega de alertas no Telegram permanece uma etapa operacional.

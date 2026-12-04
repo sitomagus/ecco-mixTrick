@@ -113,10 +113,10 @@ TEXTOS_PADRAO = {
     ),
     "info_giros": (
         "🎲 <b>Como mixar</b>\n\n"
-        "Use /mixar para escolher uma categoria. Depois, selecione uma das opções exibidas para receber uma carta aleatória.\n\n"
+        "Use /mixar, escolha uma categoria e a quantidade. Você recebe cartas aleatórias entre as disponíveis nessa categoria.\n\n"
         "<blockquote>Você recebe 10 mixes por dia. Eles são repostos à meia-noite, no horário de São Paulo, e acumulam.</blockquote>\n\n"
         "Para fazer vários mixes, use /mixar multiplo. Escolha 1, 5 ou 10 nos botões, ou digite outra quantidade.\n\n"
-        "Atalho: /mixar musica abre direto as opções da categoria Música."
+        "Atalho: /mixar musica abre a quantidade para Música. Até 100 mixes por vez; somente o painel mais recente funciona."
     ),
     "info_cartas": (
         "🎴 <b>Cartas e coleção</b>\n\n"
@@ -1443,7 +1443,7 @@ async def main():
     app = (
         Application.builder()
         .bot(OwnedBot(TOKEN,request=HTTPXRequest(connection_pool_size=64,connect_timeout=30,read_timeout=30,write_timeout=30)))
-        .concurrent_updates(True)
+        .concurrent_updates(16)
         .build()
     )
 

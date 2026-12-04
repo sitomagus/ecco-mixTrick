@@ -221,6 +221,15 @@ async def callback_wishlist(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def _mostrar_resultados_inventario(query, context, user_id: int, prefixo: str, busca: str, page: int = 0):
+    if prefixo in ('tradeui','doarui'):
+        from .negotiations import require
+        from .beta_common import tx
+        flow=context.user_data.get(prefixo,{})
+        try:
+            with tx() as cur:require(cur,flow.get('session_token'),flow.get('sender_id'),flow.get('target_id'),'trade' if prefixo=='tradeui' else 'donation')
+        except ValueError as error:
+            message=query.message if hasattr(query,'answer') else query
+            await message.reply_text(str(error));return
     page_size = 10
     conn = get_db()
     cur = conn.cursor()
@@ -258,7 +267,9 @@ async def _mostrar_resultados_inventario(query, context, user_id: int, prefixo: 
         await query.answer()
         await query.edit_message_text(texto if itens else "Não encontrei cartas com esse nome.", reply_markup=teclado, parse_mode="HTML")
     else:
-        await query.reply_text(texto if itens else "Não encontrei cartas com esse nome.", reply_markup=teclado, parse_mode="HTML")
+        panel=await query.reply_text(texto if itens else "Não encontrei cartas com esse nome.", reply_markup=teclado, parse_mode="HTML")
+        if prefixo in ('tradeui','doarui'):
+            context.user_data[prefixo].update(panel_id=panel.message_id,panel_chat=query.chat_id)
 
 
 async def handler_pesquisas_e_venda(update: Update, context: ContextTypes.DEFAULT_TYPE):
