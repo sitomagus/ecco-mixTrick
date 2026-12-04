@@ -1,5 +1,6 @@
 """Ofertas individuais persistentes; compra única e reroll transacional."""
-import asyncio,base64,io,json,secrets,logging
+import asyncio,base64,io,json,secrets,logging,hashlib
+from collections import OrderedDict
 from datetime import datetime
 from pathlib import Path
 from html import escape
@@ -10,13 +11,48 @@ from .beta_store import event
 
 TRANSPARENT='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGBgAAAABQABpfZFQAAAAABJRU5ErkJggg=='
 ROOT=Path(__file__).resolve().parents[1]
+NUMBERS=('1️⃣','2️⃣','3️⃣','4️⃣','5️⃣')
+_ART_CACHE=OrderedDict()
+_ART_PENDING={}
+_IMAGE_CACHE=OrderedDict()
+
+def _remember(cache,key,value,limit):
+    cache[key]=value;cache.move_to_end(key)
+    while len(cache)>limit:cache.popitem(last=False)
+
+def refresh_media(cur,data):
+    cur.execute('SELECT id,nome,file_id,media_type FROM cartas WHERE id=ANY(%s)',([c['id'] for c in data],))
+    live={row[0]:row[1:] for row in cur.fetchall()}
+    for c in data:
+        if c['id'] in live:c['name'],c['file_id'],c['media_type']=live[c['id']]
+    return data
+
+def tier_icon(tier):
+    from .emoji_rules import BASIC_TIERS
+    import re
+    icon=S.get('obter_emoji_tier',lambda t:BASIC_TIERS[t])(tier)
+    match=re.search(r'emoji-id=["\'](\d+)["\']',icon)
+    return f'<tg-emoji emoji-id="{match[1]}">{BASIC_TIERS[tier]}</tg-emoji>' if match else BASIC_TIERS[tier]
+
+def panel(week,data):
+    lines=['🛍️ <b>Sua seleção semanal</b>','']
+    available=[]
+    for i,c in enumerate(data):
+        state=' · <b>OUT</b>' if c['bought'] else ''
+        lines.append(f"{NUMBERS[i]} {tier_icon(c['effective_tier'])} <b>{escape(c['name'][:32])}</b>{state}")
+        if not c['bought']:available.append(B(NUMBERS[i],callback_data=f"weekly|{week}|{i}|{c['token']}"))
+    lines+=['','<blockquote>Toque no número para ver o preço e pagar.\nUma cópia por oferta · renova segunda.</blockquote>']
+    rows=[available] if available else []
+    rows.append([B('🔄 Atualizar',callback_data='weeklyrefresh'),B('🫧 Renovar · VIP',callback_data=f'weeklyroll|{week}')])
+    return '\n'.join(lines),K(rows)
+
 
 def get_set(uid):
     week=week_key()
     with tx() as cur:
         lock_users(cur,uid)
         cur.execute('SELECT offers FROM weekly_sets WHERE user_id=%s AND week=%s',(uid,week));row=cur.fetchone()
-        if row and decode(row[0]):return week,decode(row[0])
+        if row and decode(row[0]):return week,refresh_media(cur,decode(row[0]))
         data=offers(catalog(cur,True))
         if not data:return week,[]
         for c in data:c.update(bought=False,token=secrets.token_hex(4))
@@ -24,50 +60,82 @@ def get_set(uid):
         event(cur,uid,'weekly_offers',week=week,offers=[{'id':c['id'],'tier':c['effective_tier'],'price':c['price']} for c in data])
         return week,data
 
+def _photo(raw):
+    from PIL import Image,ImageOps
+    with Image.open(io.BytesIO(raw)) as im:
+        im.seek(0);im=ImageOps.exif_transpose(im).convert('RGB')
+        im=ImageOps.fit(im,(300,400),method=Image.Resampling.LANCZOS)
+        out=io.BytesIO();im.save(out,'JPEG',quality=90)
+    return 'data:image/jpeg;base64,'+base64.b64encode(out.getvalue()).decode()
+
+async def _load_art(bot,card):
+    file=await bot.get_file(card['file_id']);buf=io.BytesIO();await file.download_to_memory(buf)
+    raw=buf.getvalue()
+    try:return await asyncio.to_thread(_photo,raw)
+    except Exception:pass
+    # Animações do Telegram costumam ser MP4; arquivos locais permitem buscar o índice moov no fim.
+    import shutil,tempfile
+    executable=shutil.which('ffmpeg')
+    if not executable:
+        import imageio_ffmpeg
+        executable=imageio_ffmpeg.get_ffmpeg_exe()
+    with tempfile.TemporaryDirectory(prefix='ecco-weekly-') as folder:
+        source=Path(folder)/'animation.mp4';source.write_bytes(raw)
+        proc=await asyncio.create_subprocess_exec(executable,'-v','error','-i',str(source),'-frames:v','1',
+            '-vf','scale=300:400:force_original_aspect_ratio=increase,crop=300:400','-f','image2pipe','-vcodec','mjpeg','pipe:1',
+            stdout=asyncio.subprocess.PIPE,stderr=asyncio.subprocess.DEVNULL)
+        try:frame,_=await asyncio.wait_for(proc.communicate(),15)
+        except BaseException:
+            if proc.returncode is None:proc.kill();await proc.wait()
+            raise
+        if proc.returncode or not frame:raise ValueError('Animação sem prévia válida')
+    return await asyncio.to_thread(_photo,frame)
+
+def _art_finished(key,task):
+    _ART_PENDING.pop(key,None)
+    if task.cancelled():return
+    try:_remember(_ART_CACHE,key,task.result(),96)
+    except Exception as error:logging.getLogger(__name__).warning('Prévia de carta indisponível (%s)',type(error).__name__)
+
 async def art(bot,card):
-    try:
-        file=await bot.get_file(card['file_id']);buf=io.BytesIO();await file.download_to_memory(buf)
-        from PIL import Image
-        try:
-            im=Image.open(buf);im.seek(0);out=io.BytesIO();im.convert('RGB').save(out,'PNG');raw=out.getvalue()
-        except Exception:
-            proc=await asyncio.create_subprocess_exec('ffmpeg','-v','error','-i','pipe:0','-frames:v','1','-f','image2pipe','-vcodec','png','pipe:1',stdin=asyncio.subprocess.PIPE,stdout=asyncio.subprocess.PIPE,stderr=asyncio.subprocess.DEVNULL)
-            try:raw,_=await asyncio.wait_for(proc.communicate(buf.getvalue()),20)
-            except BaseException:proc.kill();await proc.wait();raise
-            if not raw:raise ValueError('Prévia indisponível')
-        return 'data:image/png;base64,'+base64.b64encode(raw).decode()
+    key=(card['file_id'],card['media_type'])
+    if key in _ART_CACHE:
+        _ART_CACHE.move_to_end(key);return _ART_CACHE[key]
+    task=_ART_PENDING.get(key)
+    if task is None:
+        task=asyncio.create_task(_load_art(bot,card));_ART_PENDING[key]=task
+        task.add_done_callback(lambda t:_art_finished(key,t))
+    try:return await asyncio.shield(task)
     except Exception:
+        # Não guarda falhas: a próxima abertura tenta novamente.
         from PIL import Image,ImageDraw
         im=Image.new('RGB',(300,400),'#dfeef7');d=ImageDraw.Draw(im);d.text((30,170),f"#{card['id']}\nPrevia indisponivel",fill='#35556a');b=io.BytesIO();im.save(b,'PNG')
         return 'data:image/png;base64,'+base64.b64encode(b.getvalue()).decode()
+
+async def render_panel(image_data):
+    key=hashlib.sha256(json.dumps(image_data,sort_keys=True).encode()).digest()
+    if key in _IMAGE_CACHE:
+        _IMAGE_CACHE.move_to_end(key);return _IMAGE_CACHE[key]
+    from .weekly_render import render_fallback
+    png=await asyncio.to_thread(render_fallback,image_data)
+    _remember(_IMAGE_CACHE,key,png,16)
+    return png
 
 async def show(target,ctx,uid):
     week,data=await asyncio.to_thread(get_set,uid)
     if not data:
         await target.reply_text('Ainda não há ofertas públicas suficientes. A loja renova na segunda-feira, à meia-noite de São Paulo.');return
-    from music.runtime import render
     arts=await asyncio.gather(*(art(ctx.bot,c) for c in data))
     image_data={'cards':[{'art':raw,'frame':TRANSPARENT} for raw in arts],
                 'sold':[i+1 for i,c in enumerate(data) if c['bought']]}
-    try:png=await render(image_data,template=ROOT/'assets/templates/weekly.html')
-    except Exception as error:
-        logging.getLogger(__name__).warning('Render semanal indisponível; usando composição oficial de reserva (%s)',type(error).__name__)
-        from .weekly_render import render_fallback
-        png=await asyncio.to_thread(render_fallback,image_data)
-    lines=['🛍️ <b>Seleção da semana</b>',f'Semana de {week} · ofertas pessoais','']
-    buttons=[]
-    for i,c in enumerate(data):
-        t=c['effective_tier'];label='SS+' if t==6 else f'Tier {t}'
-        lines.append(f"{i+1}. <b>{escape(c['name'][:48])}</b> · {label} · "+('OUT' if c['bought'] else f"{c['price']} EC ou {c['pay']} cartas do mesmo tier"))
-        if not c['bought']:buttons.append([B(f"{i+1} · Escolher pagamento",callback_data=f"weekly|{week}|{i}|{c['token']}")])
-    lines+=['','Uma cópia por oferta. Trocas/loja não avançam a Vitrine.']
-    buttons.append([B('🫧 Renovar ofertas · VIP',callback_data=f'weeklyroll|{week}')])
-    payload=dict(caption='\n'.join(lines),parse_mode='HTML')
+    png=await render_panel(image_data)
+    caption,markup=panel(week,data)
+    payload=dict(caption=caption,parse_mode='HTML')
     if getattr(target,'photo',None):
-        await target.edit_media(InputMediaPhoto(io.BytesIO(png),**payload),reply_markup=K(buttons))
+        await target.edit_media(InputMediaPhoto(io.BytesIO(png),**payload),reply_markup=markup)
         ctx.user_data['weekly_panel']=target
     else:
-        sent=await target.reply_photo(io.BytesIO(png),reply_markup=K(buttons),**payload)
+        sent=await target.reply_photo(io.BytesIO(png),reply_markup=markup,**payload)
         ctx.user_data['weekly_panel']=sent
 
 async def command(update,ctx):
@@ -113,15 +181,21 @@ async def preview(msg,ctx,uid,week,index,token,items):
     with tx() as cur:
         _,c=validate_offer(cur,uid,week,index,token);payment=check_payment(cur,uid,c,items)
     nonce=secrets.token_hex(5);ctx.user_data['weekly_quote']=(nonce,week,index,token,items)
-    await msg.reply_text(f"Receber: <b>#{c['id']} {escape(c['name'])}</b>\n\nEntregar:\n{payment}\n\nA confirmação consome o pagamento e encerra esta oferta.",parse_mode='HTML',reply_markup=K([[B('✅ Confirmar',callback_data='weeklybuy|'+nonce)],[B('Cancelar',callback_data='weeklycancel')]]))
+    await msg.reply_text(f"{tier_icon(c['effective_tier'])} <b>#{c['id']} {escape(c['name'][:48])}</b>\n\n<blockquote>Você entrega:\n{payment}</blockquote>\n\nConfirmar esta compra?",parse_mode='HTML',reply_markup=K([[B('✅ Confirmar',callback_data='weeklybuy|'+nonce),B('Cancelar',callback_data='weeklycancel')]]))
 
 async def callback(update,ctx):
     q=update.callback_query;uid=q.from_user.id;p=q.data.split('|');await q.answer()
+    if p[0]=='weeklyrefresh':
+        await show(q.message,ctx,uid);return
     if p[0]=='weekly':
         week,index,token=p[1],int(p[2]),p[3]
         with tx() as cur:_,c=validate_offer(cur,uid,week,index,token)
         ctx.user_data['weekly_payment']=(week,index,token)
-        await q.message.reply_text(f"{c['name']} · {c['price']} EC ou {c['pay']} cartas.\n\nPara entregar cartas: /semanal pagar IDxquantidade, IDxquantidade\nEx.: /semanal pagar 699x2, 700\nVocê revisará os IDs antes de confirmar.",reply_markup=K([[B('🎵 Pagar EccoCoins',callback_data=f'weeklycoins|{week}|{index}|{token}')]]))
+        await q.message.reply_text(
+            f"{tier_icon(c['effective_tier'])} <b>{escape(c['name'][:48])}</b>\n\n"
+            f"🎵 <b>{c['price']} EC</b>  ou  🔁 <b>{c['pay']} cartas do mesmo tier</b>\n\n"
+            '<blockquote>Para entregar cartas, envie:\n<code>/semanal pagar 699x2, 700</code>\nVocê revisa antes de confirmar.</blockquote>',parse_mode='HTML',
+            reply_markup=K([[B('🎵 Pagar moedas',callback_data=f'weeklycoins|{week}|{index}|{token}'),B('⬅️ Loja',callback_data='weeklyrefresh')]]))
     elif p[0]=='weeklycoins':await preview(q.message,ctx,uid,p[1],int(p[2]),p[3],None)
     elif p[0]=='weeklycancel':
         ctx.user_data.pop('weekly_quote',None);await q.edit_message_reply_markup(reply_markup=None)

@@ -4,9 +4,9 @@ O banco é preparado automaticamente na inicialização. A imagem estática ofic
 
 ## Render e imagens
 
-O Dockerfile instala Chromium e FFmpeg. Use esse Dockerfile no serviço Render, sem trocar as credenciais existentes. Fora do Docker, instale as dependências de `requirements.txt`, execute `python -m playwright install chromium` e disponibilize `ffmpeg` no PATH. `MUSIC_ENABLED=false` desliga conexões musicais, mas não impede o renderizador da loja de funcionar.
+O Dockerfile instala Chromium e FFmpeg. Use esse Dockerfile no serviço Render, sem trocar as credenciais existentes. Fora do Docker, instale as dependências de `requirements.txt`. A loja usa o FFmpeg do sistema ou o executável incluído em imageio-ffmpeg; as cápsulas musicais exigem também `python -m playwright install chromium`. `MUSIC_ENABLED=false` desliga conexões musicais, mas não impede o renderizador da loja de funcionar.
 
-`/semanal` gera a imagem pessoal a partir de `assets/templates/weekly.html`, com o mesmo contrato `renderEcco(data)` do Ecco-Music. O banco guarda ofertas e compras, não uma imagem por usuário. Reabrir o comando reapresenta a mesma seleção; uma compra marca OUT. GIFs/vídeos usam uma prévia estática. Se a mídia foi apagada no Telegram, o espaço é identificado como prévia indisponível, sem alterar a oferta.
+`/semanal` gera a imagem pessoal compondo o fundo e o selo oficiais, derivados de `assets/templates/weekly.html`. O HTML mantém o contrato `renderEcco(data)` do Ecco-Music para editar e regenerar o desenho. O banco guarda ofertas e compras, não uma imagem por usuário. Reabrir o comando reapresenta a mesma seleção; uma compra marca OUT. GIFs/vídeos usam uma prévia estática. Se a mídia foi apagada no Telegram, o espaço é identificado como prévia indisponível, sem alterar a oferta.
 
 O template completo da Vitrine está em `assets/templates/vitrine.html`; altere apenas `assets/templates/vitrine.json` para mudar os textos e valores e regenere:
 
@@ -48,10 +48,19 @@ Cobrança de VIP, pacotes de mixes pagos e preços em dinheiro continuam pendent
 
 ## Correções de abertura e reset completo
 
-`/semanal` prefere o HTML/Canvas; quando não há Chromium funcional no servidor, usa os assets oficiais `assets/weekly-background.png` e `assets/weekly-out.png` para compor as mesmas ofertas. Nenhuma compra é refeita por falha de imagem. Seleções vazias podem ser geradas quando o catálogo ganhar cartas elegíveis.
+`/semanal` usa os assets oficiais `assets/weekly-background.png` e `assets/weekly-out.png`, gerados pelo HTML/Canvas, para compor as ofertas sem inicializar um navegador por abertura. Nenhuma compra é refeita por falha de imagem. Seleções vazias podem ser geradas quando o catálogo ganhar cartas elegíveis.
 
 A Vitrine lista o inventário que atingiu os cortes, inclusive estoque antigo e adquirido por troca. O bônus continua dependendo exclusivamente do histórico pessoal em mixes; essa exibição não cria recompensas.
 
 `/deleteall` agora pede confirmação temporária e zera a economia de todos: inventários, mixes, EccoCoins, XP, wishlist/curtidas, conquistas, ofertas, VIP de teste e negociações. Os rankings que derivam de inventário/XP zeram junto. Mantém catálogo, contas, apelidos, cargos e vínculos musicais. O registro de reposição fica no dia atual, impedindo receber mixes imediatamente ao consultar; a reposição retorna no próximo dia. Registros contábeis e comprovantes de bônus de eventos já entregues são mantidos para auditoria e para impedir reentrega automática. O código deste reset não deve ser executado em produção para testar a implementação.
 
 O campo `public_article` de cada release é o texto detalhado para `/publicar`; `public_summary` é somente o aviso curto do jogador. A aprovação no botão continua obrigatória.
+
+
+## Loja compacta e prévias atuais
+
+O painel usa os emojis Premium dos tiers com reserva colorida, cinco botões numéricos na mesma linha e citação curta. Preços e pagamento aparecem ao selecionar uma oferta. Atualizar ou reabrir consulta os arquivos atuais dos IDs sorteados sem renovar as ofertas.
+
+A composição reaproveita o fundo e o selo oficiais gerados pelo HTML/Canvas, sem precisar abrir Chromium por visita. O cache de mídia usa arquivo/tipo como chave, até 96 prévias; o cache de composição guarda até 16 imagens. Falhas não ficam no cache de mídia. Arquivo novo e mudanças em OUT geram uma composição nova.
+
+GIFs verdadeiros usam o primeiro frame. MP4s do Telegram são lidos por arquivo temporário, permitindo buscar o índice de vídeo no final. O FFmpeg do sistema tem preferência; `imageio-ffmpeg` fornece o executável quando ausente, inclusive fora do Docker. A primeira abertura ainda depende da conexão com o Telegram; as seguintes reaproveitam o processamento.

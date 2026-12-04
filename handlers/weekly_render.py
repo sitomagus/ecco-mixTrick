@@ -1,4 +1,4 @@
-"""Mesmo fundo e selo oficiais; renderização de reserva sem navegador instalado."""
+"""Composição rápida sobre o fundo e o selo oficiais, gerados pelo HTML/Canvas."""
 import base64,io
 from pathlib import Path
 from PIL import Image,ImageDraw,ImageFont,ImageOps

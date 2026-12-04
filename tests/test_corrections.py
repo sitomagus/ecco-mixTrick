@@ -87,7 +87,7 @@ class WeeklyTests(unittest.IsolatedAsyncioTestCase):
         card=dict(id=1,name='Miku',effective_tier=2,price=40,pay=3,bought=True,token='x')
         target=NS(photo=None,reply_photo=AsyncMock(return_value=NS(message_id=8)))
         ctx=NS(bot=NS(),user_data={})
-        with patch.object(weekly,'get_set',return_value=('2026-11-30',[card])),patch.object(weekly,'art',new=AsyncMock(return_value=art)),patch('music.runtime.render',new=AsyncMock(side_effect=RuntimeError('Chromium unavailable'))):
+        with patch.object(weekly,'tier_icon',return_value='🩷'),patch.object(weekly,'get_set',return_value=('2026-11-30',[card])),patch.object(weekly,'art',new=AsyncMock(return_value=art)),patch('music.runtime.render',new=AsyncMock(side_effect=RuntimeError('Chromium unavailable'))):
             await weekly.show(target,ctx,1)
         target.reply_photo.assert_awaited_once()
         image=Image.open(target.reply_photo.call_args.args[0]);self.assertEqual(image.size,(1800,700))
