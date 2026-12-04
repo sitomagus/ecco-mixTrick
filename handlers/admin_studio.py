@@ -21,7 +21,7 @@ Para categorias com tiers, escolha <b>Cadastro automático</b> e envie as imagen
 
 Atalho para cadastrar direto: responda à foto/GIF. Para um nome já cadastrado, use <code>/criar nome, tier #tag</code>; por exemplo, <code>/criar Evanora Unlimited, 6 #visualnovel</code>. O bot recupera a localização e a grafia cadastrada. Para um nome novo, informe <code>/criar nome, categoria, subcategoria, tier #tag</code>; exemplo: <code>/criar Angel EDM, Música, Duos, 1 #Ug</code>. O tier SS+ é <b>6</b>. Pode acrescentar a sub-subcategoria entre a subcategoria e o tier. Tags são opcionais.
 
-Para nomes já existentes, letras maiúsculas/minúsculas não importam: o bot mantém a grafia oficial. Nomes novos ficam com a grafia que você digitou. O atalho verifica se o tier já existe. Tags começam com <code>#</code>, são limitadas a três por nome, são opcionais e valem para todos os tiers daquele nome.""",
+Para nomes já existentes, letras maiúsculas/minúsculas não importam: o bot mantém a grafia oficial. Nomes novos ficam com a grafia que você digitou. O atalho verifica se o tier já existe. Tags começam com <code>#</code> e são limitadas a três por carta. Sem tags no /criar, a versão acompanha o padrão do nome. Com tags, a lista inteira é personalizada apenas nesse ID. Para nomes novos, as primeiras tags definem o padrão inicial. Veja a página de tags deste guia.""",
     """🛠️ <b>3/5 · Editar e organizar o catálogo</b>
 
 <code>/editcarta</code> abre a busca por ID ou nome; escolha a carta nos botões para editar imagem, tier, tags ou excluir.
@@ -31,13 +31,33 @@ Para nomes já existentes, letras maiúsculas/minúsculas não importam: o bot m
 Use <code>/catalogo</code> para conferir as cartas cadastradas e <code>/filtrartier</code> para filtrar por tier. No Studio, <b>Mover artista/personagem</b> transfere o conjunto para outro caminho sem recadastrar as imagens.
 
 <code>/delcarta ID</code> exclui uma carta pelo ID; o editor também oferece a exclusão na tela da carta.""",
-    """🏷️ <b>4/5 · Tags e textos</b>
+    """🏷️ <b>4/5 · Tags: padrões e versões</b>
 
-<code>/tags</code> abre o gerenciador de tags. Pesquise o nome, marque várias pessoas/personagens pelos botões ou cole uma lista de nomes. Uma tag aplicada a um nome fica disponível em todas as versões/tier desse nome. Cada nome pode ter até três tags.
+Cada nome tem até <b>3 tags padrão</b>. As cartas acompanham esse padrão automaticamente. Tags não alteram categoria, subcategoria ou sub-subcategoria.
 
-Em <code>/editcarta</code>, o botão <b>Editar tags</b> substitui as tags do nome inteiro; digite <code>limpar</code> para remover todas.
+<b>Vários nomes, uma única mensagem:</b>
+<code>/tags definir Kuru, Angel, Lucy Bedroque #UG #Duo</code>
+Substitui o padrão dos três nomes por essas duas tags. Use uma, duas ou três #tags; separe nomes por vírgulas.
 
-<code>/textos</code> edita as mensagens públicas e do Studio, inclusive textos de menus e resultados. Para emojis Premium, envie o emoji diretamente pelo Telegram; o editor salva a entidade formatada. Navegue pelas páginas e use <b>Restaurar padrão</b> quando quiser desfazer uma personalização.""",
+<code>/tags adicionar Kuru, Angel #Duo</code>
+Acrescenta ao padrão e mantém as outras tags.
+<code>/tags remover Kuru, Angel #UG</code>
+Remove só essa tag do padrão.
+O limite é verificado antes de confirmar. Se algum nome não existir ou passar de três tags, o comando inteiro é cancelado.
+
+<b>Personalizar uma versão na criação:</b>
+<code>/criar Hatsune Miku, 2 #VirtualSinger #LeoNeed</code>
+As tags escritas substituem a lista inteira apenas dessa carta. Sem #tags, ela usa o padrão. Se o nome for novo, as tags viram o padrão inicial dele.
+No cadastro por botões, envie as #tags na legenda da foto; no automático, elas continuam nas próximas fotos do mesmo nome até encerrar com /cancel ou escolher outro nome. Não há etapa extra obrigatória.
+
+<b>Voltar ao padrão:</b>
+<code>/tags restaurar 685, 687</code>
+Ou use <b>♻️ Tags padrão</b> no editor da carta. A versão volta a acompanhar mudanças futuras do padrão.
+<b>Editar tags</b> em /editcarta altera apenas o ID selecionado; envie <code>limpar</code> para uma exceção sem tags.
+
+Alterar o padrão preserva todas as versões personalizadas. /col, /tag e as informações das cartas usam as tags efetivas de cada versão.
+
+<code>/tags</code> sem argumentos abre o painel em lote. <code>/textos</code> edita textos públicos e do Studio, aceitando formatação e emojis Premium enviados diretamente pelo Telegram.""",
     """🎉 <b>5/5 · Eventos, molduras e equipe</b>
 
 O botão <b>Eventos</b> no Studio cria e configura eventos. As cartas do evento usam as categorias/subcategorias normais; para cadastrar por atalho, responda à imagem com <code>/addcarta-nomedoevento</code> usando o slug/nome do evento. A recompensa, agenda, moldura e ativação são configuradas no menu do evento.

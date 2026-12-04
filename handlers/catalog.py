@@ -1,6 +1,7 @@
 """Handlers desta área. Serviços comuns são ligados por bot.py no startup."""
 from __future__ import annotations
 import unicodedata
+from handlers.tag_rules import parse_tags, change_defaults, restore_card, default_tags
 
 
 def _normalizar_nome_colecao(nome):
@@ -681,21 +682,25 @@ async def callback_tag(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await q.answer(); await q.edit_message_text("\n".join(lines),parse_mode="HTML",reply_markup=InlineKeyboardMarkup(buttons) if buttons else None)
 
 def _tagadm_apply_names(tag_id: int, names: list[str], remove: bool = False):
-    conn=get_db(); cur=conn.cursor(); changed=0; skipped=[]; missing=[]
+    conn = get_db(); cur = conn.cursor()
+    changed = 0; skipped = []; missing = []
+    cur.execute("SELECT nome FROM tags WHERE id=%s", (tag_id,))
+    row = cur.fetchone()
+    if not row:
+        cur.close(); conn.close()
+        return 0, [], names
+    tag = row[0]
     for name in names:
-        cur.execute("SELECT id FROM cartas WHERE LOWER(TRIM(nome))=LOWER(TRIM(%s))",(name,)); card_ids=[r[0] for r in cur.fetchall()]
-        if not card_ids:
-            missing.append(name); continue
-        if remove:
-            cur.execute("DELETE FROM carta_tags WHERE tag_id=%s AND carta_id=ANY(%s)",(tag_id,card_ids)); changed+=cur.rowcount
-            continue
-        cur.execute("SELECT DISTINCT tag_id FROM carta_tags WHERE carta_id=ANY(%s)",(card_ids,)); name_tags={r[0] for r in cur.fetchall()}
-        if tag_id in name_tags: continue
-        if len(name_tags)>=3:
-            skipped.append(name); continue
-        cur.execute("INSERT INTO carta_tags(carta_id,tag_id) SELECT unnest(%s),%s ON CONFLICT DO NOTHING",(card_ids,tag_id)); changed+=cur.rowcount
+        cur.execute("SAVEPOINT tag_name")
+        try:
+            change_defaults(cur, [name], [tag], "remover" if remove else "adicionar")
+            changed += 1
+        except ValueError as exc:
+            cur.execute("ROLLBACK TO SAVEPOINT tag_name")
+            (missing if "não encontrado" in str(exc) else skipped).append(name)
+        cur.execute("RELEASE SAVEPOINT tag_name")
     conn.commit(); cur.close(); conn.close()
-    return changed,sorted(set(skipped),key=str.lower),missing
+    return changed, skipped, missing
 
 async def _tagadm_home(target, page: int = 0):
     conn=get_db(); cur=conn.cursor()
@@ -717,10 +722,13 @@ async def _tagadm_cards(q, tag_id: int, page: int = 0, search: str | None = None
     if not tagrow:
         cur.close(); conn.close(); await q.answer("Tag não encontrada.",show_alert=True); return
     tag=tagrow[0]
-    args=[tag_id]; where=""
+    args=[tag]; where=""
     if search:
         where="WHERE c.nome ILIKE %s"; args.append(f"%{search}%")
-    cur.execute(f"SELECT MIN(c.id),MIN(c.nome),COUNT(*),COUNT(ct.carta_id) FROM cartas c LEFT JOIN carta_tags ct ON ct.carta_id=c.id AND ct.tag_id=%s {where} GROUP BY LOWER(c.nome) ORDER BY LOWER(MIN(c.nome))",tuple(args))
+    cur.execute(f"""SELECT MIN(c.id),MIN(c.nome),COUNT(*),
+        COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM unnest(p.tags) v WHERE LOWER(v)=LOWER(%s)))
+        FROM cartas c LEFT JOIN nome_tags_padrao p ON p.nome=LOWER(TRIM(c.nome))
+        {where} GROUP BY LOWER(c.nome) ORDER BY LOWER(MIN(c.nome))""",tuple(args))
     rows=cur.fetchall(); cur.close(); conn.close(); size=10; pages=max(1,(len(rows)+size-1)//size); page=max(0,min(page,pages-1)); chunk=rows[page*size:(page+1)*size]
     buttons=[]
     for cid,name,versions,tagged in chunk:
@@ -734,7 +742,7 @@ async def _tagadm_cards(q, tag_id: int, page: int = 0, search: str | None = None
     if page+1<pages: nav.append(InlineKeyboardButton("➡️",callback_data=f"tagadm|open|{tag_id}|{page+1}"))
     buttons.append(nav); buttons.append([InlineKeyboardButton("🔙 Tags",callback_data="tagadm|home|0")])
     search_label=f"\nPesquisa: <i>{esc(search)}</i>" if search else ""
-    text=f"🏷️ <b>{esc(tag)}</b> · {len(rows)} nomes · página {page+1}/{pages}{search_label}\nMarque ou desmarque os nomes pelos botões; a ação vale para todas as versões do nome."
+    text=f"🏷️ <b>{esc(tag)}</b> · {len(rows)} nomes · página {page+1}/{pages}{search_label}\nMarque ou desmarque os nomes pelos botões; a ação altera o padrão do nome e preserva as versões personalizadas."
     if hasattr(q,"answer"):
         if answer_query: await q.answer()
         await q.edit_message_text(text,reply_markup=InlineKeyboardMarkup(buttons),parse_mode="HTML")
@@ -744,6 +752,41 @@ async def _tagadm_cards(q, tag_id: int, page: int = 0, search: str | None = None
 async def cmd_tags_admin(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not tem_permissao(update.effective_user.id,"tags"):
         await update.effective_message.reply_text("Você não tem permissão para gerenciar tags."); return
+    if context.args:
+        action = context.args[0].casefold()
+        text = " ".join(context.args[1:]).strip()
+        if action not in {"definir", "adicionar", "remover", "restaurar"}:
+            await update.effective_message.reply_text("Use /tags definir, adicionar ou remover Nomes, separados, por vírgula #tag1 #tag2. Para restaurar cartas: /tags restaurar 685, 687. Veja /infoadmin.")
+            return
+        conn = get_db(); cur = conn.cursor()
+        try:
+            if action == "restaurar":
+                ids = [int(v.strip().lstrip("#")) for v in text.split(",") if v.strip()]
+                if not ids:
+                    raise ValueError("Informe os IDs: /tags restaurar 685, 687")
+                for card_id in sorted(set(ids)):
+                    restore_card(cur, card_id)
+                results = [f"Carta #{cid}: tags padrão restauradas" for cid in sorted(set(ids))]
+            else:
+                names_text, sep, tag_text = text.partition("#")
+                names = [v.strip() for v in names_text.split(",") if v.strip()]
+                tags = parse_tags("#" + tag_text) if sep else []
+                if not names or not tags:
+                    raise ValueError("Informe nomes separados por vírgula e de 1 a 3 tags: /tags definir Kuru, Angel #UG #Duo")
+                results = change_defaults(cur, names, tags, action)
+            conn.commit()
+        except ValueError as exc:
+            conn.rollback()
+            await update.effective_message.reply_text(str(exc))
+            return
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            cur.close(); conn.close()
+        for start in range(0, len(results), 15):
+            await update.effective_message.reply_text("🏷️ Tags atualizadas:\n" + "\n".join(results[start:start + 15]))
+        return
     await _tagadm_home(update.effective_message,0)
 
 async def callback_tagadm(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -766,17 +809,16 @@ async def callback_tagadm(update: Update, context: ContextTypes.DEFAULT_TYPE):
         cur.execute("SELECT nome FROM cartas WHERE id=%s",(anchor,)); row=cur.fetchone()
         if not row:
             cur.close(); conn.close(); await q.answer("Carta não encontrada.",show_alert=True); return
-        name=row[0]; cur.execute("SELECT id FROM cartas WHERE LOWER(TRIM(nome))=LOWER(TRIM(%s))",(name,)); ids=[r[0] for r in cur.fetchall()]
-        cur.execute("SELECT DISTINCT tag_id FROM carta_tags WHERE carta_id=ANY(%s)",(ids,)); name_tags={r[0] for r in cur.fetchall()}
-        exists=tag_id in name_tags
-        if exists:
-            cur.execute("DELETE FROM carta_tags WHERE carta_id=ANY(%s) AND tag_id=%s",(ids,tag_id)); note="Tag removida desse nome."
-        else:
-            if len(name_tags)>=3:
-                note="Esse nome já atingiu o limite de 3 tags. Remova uma tag antes de adicionar outra."
-            else:
-                cur.execute("INSERT INTO carta_tags(carta_id,tag_id) SELECT unnest(%s),%s ON CONFLICT DO NOTHING",(ids,tag_id)); changed=cur.rowcount
-                note=f"Tag aplicada a {changed} versão(ões) do nome."
+        name = row[0]
+        cur.execute("SELECT nome FROM tags WHERE id=%s", (tag_id,))
+        tag = cur.fetchone()[0]
+        exists = tag.casefold() in {t.casefold() for t in (default_tags(cur, name) or [])}
+        try:
+            change_defaults(cur, [name], [tag], "remover" if exists else "adicionar")
+            note = "Padrão atualizado. Cartas personalizadas foram preservadas."
+        except ValueError as exc:
+            conn.rollback()
+            note = str(exc)
         conn.commit(); cur.close(); conn.close(); await q.answer(note,show_alert=True); await _tagadm_cards(q,tag_id,page,context.user_data.get(f"tagadm_search:{tag_id}"),answer_query=False); return
 
 async def _handler_texto_tagadm(update: Update, context: ContextTypes.DEFAULT_TYPE):

@@ -973,15 +973,35 @@ def iniciar_banco():
                 WHERE apelido IS NOT NULL AND TRIM(apelido) <> '';
         """)
 
-    # Tags têm semântica de nome: propagam-se para todas as versões/tier do mesmo personagem.
+    # O padrão fica independente da primeira carta; exceções sobrevivem ao restart.
     cur.execute("""
-        INSERT INTO carta_tags(carta_id,tag_id)
-        SELECT destino.id,ct.tag_id
-        FROM carta_tags ct
-        JOIN cartas origem ON origem.id=ct.carta_id
-        JOIN cartas destino ON LOWER(TRIM(destino.nome))=LOWER(TRIM(origem.nome))
-        ON CONFLICT DO NOTHING
+        ALTER TABLE cartas ADD COLUMN IF NOT EXISTS tags_personalizadas BOOLEAN NOT NULL DEFAULT FALSE;
+        CREATE TABLE IF NOT EXISTS nome_tags_padrao (
+            nome TEXT PRIMARY KEY,
+            tags TEXT[] NOT NULL DEFAULT '{}'
+        );
+        INSERT INTO nome_tags_padrao(nome,tags)
+        SELECT LOWER(TRIM(c.nome)), ARRAY(
+            SELECT t.nome FROM carta_tags ct JOIN tags t ON t.id=ct.tag_id
+            WHERE ct.carta_id=c.id ORDER BY t.nome LIMIT 3
+        )
+        FROM cartas c
+        WHERE c.id=(SELECT MIN(p.id) FROM cartas p WHERE LOWER(TRIM(p.nome))=LOWER(TRIM(c.nome)))
+        ON CONFLICT DO NOTHING;
     """)
+
+    cur.execute("SELECT 1 FROM bot_migrations WHERE versao='tags_padrao_excecoes_v1'")
+    if not cur.fetchone():
+        # Preserve qualquer diferença antiga como uma exceção por ID.
+        cur.execute("""
+            UPDATE cartas c SET tags_personalizadas=TRUE
+            FROM nome_tags_padrao p
+            WHERE p.nome=LOWER(TRIM(c.nome)) AND p.tags IS DISTINCT FROM ARRAY(
+                SELECT t.nome FROM carta_tags ct JOIN tags t ON t.id=ct.tag_id
+                WHERE ct.carta_id=c.id ORDER BY t.nome
+            )
+        """)
+        cur.execute("INSERT INTO bot_migrations(versao) VALUES('tags_padrao_excecoes_v1') ON CONFLICT DO NOTHING")
 
     cur.execute("CREATE INDEX IF NOT EXISTS idx_inventario_user_carta ON inventario (user_id, carta_id);")
     cur.execute("CREATE INDEX IF NOT EXISTS idx_cartas_cat_sub_subsub ON cartas (categoria_id, subcategoria_id, subsubcategoria_id);")
@@ -1458,7 +1478,7 @@ async def main():
         ],
         states={
             ED_MENU: [
-                CallbackQueryHandler(ed_menu_callback, pattern=r"^(ed_(pick\||page\||searchpage\||search$|tags$|delete(_confirm|_cancel)?$|back_list$|noop$|op\||salvar$)|studio_menu$)"),
+                CallbackQueryHandler(ed_menu_callback, pattern=r"^(ed_(pick\||page\||searchpage\||search$|tags(_restore)?$|delete(_confirm|_cancel)?$|back_list$|noop$|op\||salvar$)|studio_menu$)"),
                 MessageHandler(filters.TEXT & ~filters.COMMAND, ed_receber_id_texto),
             ],
             ED_NOME: [MessageHandler(filters.TEXT & ~filters.COMMAND, ed_receber_nome)],
