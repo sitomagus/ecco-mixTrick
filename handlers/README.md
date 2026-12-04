@@ -13,6 +13,7 @@ Os fluxos do bot foram distribuídos assim:
 - `trading.py`: inventário, trocas e doações.
 - `card_studio.py`: cadastro e edição de cartas.
 - `name_delete.py`: exclusão completa por nome, com lista paginada, prévia e confirmação vinculada ao administrador.
+- `admin_updates.py`: avisos privados paginados para superadmins e equipe cadastrada (admins, editores e acesso parcial), após a inicialização no Render. `/atualizacoes` consulta o último aviso. O conteúdo e a decisão de notificar ficam em `updates.json`; use um novo ID por atualização e `notify: false` para deploys silenciosos. `RENDER_GIT_COMMIT` habilita o envio no servidor; sem essa variável, desenvolvimento local não envia avisos. O banco registra cada destinatário para evitar repetições, inclusive após reinício. Mantenha versões antigas do arquivo para preservar a navegação dos avisos anteriores. Bloqueios de privado são registrados; entregas de resultado incerto não são repetidas automaticamente. A consulta manual continua disponível.
 - `categories.py`: criação e edição de categorias e subcategorias.
 - `text_editor.py`: editor de textos públicos e do Studio.
 - `admin_studio.py`: painel Studio, equipe, permissões, banimentos, molduras e ações administrativas.

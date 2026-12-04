@@ -12,7 +12,9 @@ _INFOADMIN_PAGINAS = [
 
 Abra <code>/studio</code> e use os botões. O painel tem páginas: as setas mudam de página e cada botão abre a área escolhida. Para voltar, use os botões de retorno da própria tela; para encerrar um cadastro, use <code>/cancel</code> quando disponível.
 
-O menu respeita as permissões da equipe. Admins têm acesso conforme suas permissões; editores veem as áreas que receberam. Este guia é restrito a administradores e pode ser aberto de novo com <code>/infoadmin</code>.""",
+O menu respeita as permissões da equipe. Admins têm acesso conforme suas permissões; editores veem as áreas que receberam. Este guia é restrito a administradores e pode ser aberto de novo com <code>/infoadmin</code>.
+
+🫧 As novidades chegam no privado da equipe em páginas curtas após a atualização entrar no ar. Use <code>/atualizacoes</code> no privado para consultar o último aviso. Cada integrante precisa iniciar o bot e mantê-lo desbloqueado para receber.""",
     """🎴 <b>2/5 · Cadastrar cartas</b>
 
 <code>/addcarta</code> abre o fluxo por botões: categoria → subcategoria → sub-subcategoria opcional → nome → imagem. Categorias unitárias pulam a escolha de tier.

@@ -1,0 +1,16 @@
+{
+  "releases": [
+    {
+      "id": "2026-12-04-resumo-02-04",
+      "notify": true,
+      "pages": [
+        "🫧 <b>Ecco-Mix · Atualizações</b>\n📅 <b>02 a 04 de dezembro</b>\n\n🏷️ <b>Tags padrão e versões</b>\n\nCada nome tem suas tags padrão. Agora, uma carta específica também pode ter tags próprias, sem alterar as outras versões.\n\n<blockquote>➕ Alterar o padrão atualiza as cartas que o seguem.\n✏️ Cartas personalizadas conservam suas próprias tags.\n♻️ <b>Restaurar tags padrão</b> faz a carta voltar a acompanhar o padrão do nome.</blockquote>\n\nCada carta pode ter até <b>3 tags</b>.",
+        "⚡ <b>Cadastro com tags</b>\n\nNo /criar, você pode definir as tags daquela versão diretamente:\n\n<code>/criar Hatsune Miku, 2 #VirtualSinger #LeoNeed</code>\n\n<blockquote>Com #tags: personaliza apenas essa carta.\nSem #tags: acompanha o padrão do nome.\nNome novo: as primeiras tags definem seu padrão inicial.</blockquote>\n\nNo cadastro contínuo, envie as tags na legenda da foto. Elas serão mantidas nas próximas imagens do mesmo nome, sem uma etapa extra de botões.",
+        "📋 <b>Tags em lote</b>\n\nAgora é possível atualizar vários nomes com uma única mensagem:\n\n<code>/tags definir Kuru, Angel #UG #Duo</code>\n\n<blockquote><b>definir</b> — substitui as tags padrão.\n<b>adicionar</b> — acrescenta e preserva as outras.\n<b>remover</b> — retira apenas as tags informadas.</blockquote>\n\nPara devolver cartas ao padrão:\n\n<code>/tags restaurar 685, 687</code>\n\nO /infoadmin explica os exemplos e o limite de três tags.",
+        "🗑️ <b>Excluir um nome completo</b>\n\nO Studio e o editor da carta ganharam um botão para excluir um nome com todas as suas versões.\n\nTambém disponível por comando:\n\n<code>/delnome Nome completo</code>\n\n<blockquote>Antes de excluir, o bot mostra as versões, as cópias e os inventários afetados.\nA exclusão exige confirmação e inclui cartas de evento.</blockquote>\n\n⚠️ Essa ação remove as cartas e os dados associados a elas. Não pode ser desfeita pelo bot.",
+        "🪟 <b>Recompensas da Vitrine</b>\n\nOs marcos agora concedem <b>mixes bônus</b>:\n\n<blockquote>🩵 Tier 1: 50 cópias → <b>5 mixes</b>\n🩷 Tier 2: 40 cópias → <b>7 mixes</b>\n💚 Tier 3: 35 cópias → <b>9 mixes</b>\n🧡 Tier 4: 30 cópias → <b>12 mixes</b>\n❤️ Tier 5: 10 cópias → <b>15 mixes</b>\n🟪 SS+: primeira obtenção por mix → <b>50 mixes</b></blockquote>\n\nCada versão premia uma vez por jogador. Trocas e doações não ativam o bônus do SS+; cartas de evento ficam fora dos marcos.",
+        "🔧 <b>Coleções e guias</b>\n\nCorrigimos os filtros dos álbuns:\n\n<blockquote>/colecao nome — categoria, subcategoria ou sub-subcategoria.\n/col nome ou /col #nome — exclusivamente tags.</blockquote>\n\nOs títulos agora distinguem <b>Coleção Project Sekai</b> de <b>Tag #duo</b>, e a paginação mantém o filtro escolhido. A busca também reconhece <b>aespa</b> e <b>æspa</b>.\n\n📖 O /info recebeu explicações revisadas. O /infoadmin inclui as novas funções de tags e exclusão de nomes."
+      ]
+    }
+  ]
+}

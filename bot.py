@@ -1611,6 +1611,8 @@ async def main():
     # Comandos de Admin (Studio)
     app.add_handler(CommandHandler("studio", cmd_studio_help))
     app.add_handler(CommandHandler("infoadmin", cmd_infoadmin))
+    app.add_handler(CommandHandler("atualizacoes", cmd_atualizacoes))
+    app.add_handler(CallbackQueryHandler(callback_atualizacoes, pattern=r"^adminnews\|"))
     app.add_handler(CallbackQueryHandler(callback_infoadmin, pattern=r"^infoadmin\|"))
     app.add_handler(CommandHandler("criar", cmd_criar_carta))
     app.add_handler(CommandHandler("filtrartier", studio_filter_tier_cmd))
@@ -1721,6 +1723,7 @@ async def main():
     ])
 
     await app.bot.set_webhook(url=f"{WEBHOOK_URL}/webhook", allowed_updates=Update.ALL_TYPES)
+    asyncio.create_task(notificar_atualizacao_admins(app.bot))
     print(f"✅ [4/4] Bot online e webhook configurado em {WEBHOOK_URL}/webhook", flush=True)
 
     await asyncio.Event().wait()
@@ -1738,12 +1741,13 @@ from handlers import admin_studio as _admin_studio_handlers
 from handlers import subscription as _subscription_handlers
 from handlers import vitrine as _vitrine_handlers
 from handlers import name_delete as _name_delete_handlers
+from handlers import admin_updates as _admin_updates_handlers
 
 _HANDLER_MODULES = (
     _player_handlers, _spin_handlers, _catalog_handlers, _economy_handlers,
     _trading_handlers, _card_studio_handlers, _category_handlers,
     _text_editor_handlers, _admin_studio_handlers, _subscription_handlers,
-    _vitrine_handlers, _name_delete_handlers,
+    _vitrine_handlers, _name_delete_handlers, _admin_updates_handlers,
 )
 for _handler_module in _HANDLER_MODULES:
     _handler_module.bind_namespace(globals())
