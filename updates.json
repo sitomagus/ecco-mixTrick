@@ -78,6 +78,16 @@
         "🎨 <b>05 · Emojis padrão</b>\n\nUse /setaremoji ou abra <b>Emojis padrão</b> no editor de mensagens. Escolha o símbolo e envie um emoji comum ou Premium.\n\n<blockquote>🔗 Mensagens vinculadas acompanham o padrão.\n✏️ Trocar manualmente um emoji num texto altera só aquele texto.</blockquote>\n\nO painel reúne mixes, EccoCoins, coleção, wishlist, Vitrine, perfil, tags, curtida e tiers. Os botões usam os ícones Premium configurados e têm reserva colorida: 🩵 🩷 💚 🧡 ❤️ 🟪.",
         "🌐 <b>06 · Início e comandos públicos</b>\n\n/start e /ajuda ficaram mais curtos, com jogador, mixes disponíveis e os caminhos principais.\n\n/comandos tem páginas por assunto, começando por mixes e coleção; depois wishlist e transferências, progresso e tags, perfil e casal, loja e ajuda.\n\n<blockquote>✅ Sem aliases repetidos.\n🎄 /natalpresente e /pular saíram da lista geral; os eventos continuam em /eventos.</blockquote>\n\n/info também explica que tocar na água-viva da carta adiciona à wishlist."
       ]
+    },
+    {
+      "id": "2026-12-04-loja-valores",
+      "date": "2026-12-04",
+      "notify": true,
+      "pages": [
+        "🛍️ <b>Loja · valores corrigidos</b>\n\nO preço exibido e o preço cobrado agora seguem a mesma tabela. <b>1 mix custa 60 EccoCoins.</b>\n\n<blockquote>🩵 Tier 1: 2 · 🩷 Tier 2: 3 · 💚 Tier 3: 6\n🧡 Tier 4: 12 · ❤️ Tier 5: 20\n🟪 SS+: 1.200 · 🎄 Evento: 120</blockquote>\n\nEsses são valores de <b>venda por cópia</b>. Cartas unitárias seguem Tier 1. O saldo em EccoCoins continua na carteira e pode ser convertido em mixes.",
+        "💿 <b>Venda por nome, com revisão</b>\n\nDigite o nome ou ID da carta, ou navegue pelo inventário agrupado por nome. Depois escolha a versão e a quantidade.\n\n<blockquote>A tela mostra o tier, as cópias disponíveis e o valor por cópia.\nAntes de vender, você revisa os IDs, as quantidades e o total de EccoCoins.</blockquote>\n\nHá botões de 1, 5 e 10 cópias, opção de todas as cópias e quantidade digitada. SS+ e eventos ficam fora do lote comum e precisam ser selecionados separadamente.",
+        "🎲 <b>Comprar mixes e continuar na loja</b>\n\nOs botões oferecem 1, 5 ou 10 mixes, conforme seu saldo. Também é possível digitar uma quantidade ou escolher o máximo disponível.\n\n<blockquote>1 mix: 60 · 5 mixes: 300 · 10 mixes: 600 EccoCoins.\nA compra mostra o custo e o saldo restante antes da confirmação.</blockquote>\n\nApós comprar ou vender, os botões permitem continuar sem digitar /loja de novo. Menus antigos não executam operações de uma sessão nova. Os textos estão disponíveis no editor do Studio."
+      ]
     }
   ]
 }

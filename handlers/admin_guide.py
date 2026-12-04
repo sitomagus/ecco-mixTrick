@@ -10,7 +10,7 @@ Abra /studio para cadastrar e organizar o bot pelos botões. As setas mudam de p
 
 Cada integrante vê as áreas permitidas para sua função. Ações restritas continuam exigindo permissão, mesmo por comando.
 
-🧭 Equipe 1/16""",
+🧭 Equipe 1/17""",
     """🎴 <b>Cadastrar pelo Studio</b>
 
 Use /addcarta ou <b>Nova carta</b>. Escolha categoria, subcategoria e, se necessário, sub-subcategoria; depois informe o nome e envie a imagem.
@@ -20,7 +20,7 @@ Use /addcarta ou <b>Nova carta</b>. Escolha categoria, subcategoria e, se necess
 
 O pedido mostra o tier e seu emoji. Nomes unitários pulam a escolha de tier. Digite /cancel para encerrar o cadastro contínuo.
 
-🧭 Equipe 2/16""",
+🧭 Equipe 2/17""",
     """⚡ <b>Criar sem percorrer menus</b>
 
 Responda à foto ou GIF com /criar. Para um nome existente, basta informar nome e tier:
@@ -35,7 +35,7 @@ Para um nome novo, inclua o caminho:
 
 Nomes existentes aceitam minúsculas e preservam a grafia cadastrada. Novos nomes ficam como você escreveu. O bot verifica tiers repetidos.
 
-🧭 Equipe 3/16""",
+🧭 Equipe 3/17""",
     """↩️ <b>Corrigir a última foto</b>
 
 Use /refazerfoto ou <b>Refazer foto anterior</b> para substituir a última imagem que você cadastrou ou editou. Cada editor tem sua própria última carta.
@@ -44,7 +44,7 @@ Use /refazerfoto ou <b>Refazer foto anterior</b> para substituir a última image
 
 A carta mantém o ID e as cópias nos inventários. Digite /cancelar para desistir da substituição: a imagem anterior permanece e o fluxo continua de onde parou.
 
-🧭 Equipe 4/16""",
+🧭 Equipe 4/17""",
     """🏷️ <b>Tags: padrão + adicional da carta</b>
 
 Na legenda da foto ou no /criar, separe com +:
@@ -56,7 +56,7 @@ Já tem padrão? Use apenas + #LeoNeed.</blockquote>
 
 A próxima foto sem legenda segue somente o padrão. Mudanças no padrão preservam adicionais e exclusões por ID. Versões antigas com lista própria continuam independentes. Cada carta pode ter até 3 tags efetivas.
 
-🧭 Equipe 5/16""",
+🧭 Equipe 5/17""",
     """📋 <b>Tags em vários nomes</b>
 
 <code>/tags adicionar Zhongli, Xiao, Ganyu #Liyue</code>
@@ -67,7 +67,7 @@ A próxima foto sem legenda segue somente o padrão. Mudanças no padrão preser
 
 Separe nomes por vírgulas. O padrão é compartilhado pelo nome, mesmo em outros caminhos. Listas próprias por carta são preservadas; versões vinculadas acompanham a mudança, mantendo seus adicionais. Se alguma carta passar de 3 tags, o comando inteiro é cancelado.
 
-🧭 Equipe 6/16""",
+🧭 Equipe 6/17""",
     """🎴 <b>Tags por ID de carta</b>
 
 <code>/tags adicionar 699, 700 #LeoNeed</code>
@@ -80,7 +80,7 @@ Por ID: muda só as versões indicadas.</blockquote>
 <code>/tags restaurar 699, 700</code>
 Limpa as exceções e volta ao padrão atual. Também há o botão ♻️ no editor da carta.
 
-🧭 Equipe 7/16""",
+🧭 Equipe 7/17""",
     """💎 <b>Tiers por conjunto ou nome</b>
 
 Abra <b>Configurar tiers</b> nas categorias ou <b>Regra de tiers deste nome</b> no editor da carta.
@@ -90,7 +90,7 @@ categoria → subcategoria → sub-subcategoria → nome.</blockquote>
 
 Um jogo pode ser unitário e a Miku ter tiers liberados só naquele caminho. Ao tornar um conjunto unitário, escolha aplicar aos nomes existentes ou apenas aos próximos. Para existentes, o bot mantém Tier 1 e exclui Tier 2 a SS+, após confirmação.
 
-🧭 Equipe 8/16""",
+🧭 Equipe 8/17""",
     """📋 <b>Conversão com pendências</b>
 
 Se faltar Tier 1 em algum nome, o bot lista as pendências e impede concluir a conversão para unitário.
@@ -101,7 +101,7 @@ Toque em <b>Cadastrar pendentes agora</b>. Cada pedido mostra nome, caminho, Tie
 
 A exclusão inclui as cópias dos tiers removidos nos inventários.
 
-🧭 Equipe 9/16""",
+🧭 Equipe 9/17""",
     """🗂️ <b>Organizar e excluir cartas</b>
 
 Use /categorias para gerenciar os caminhos e /editcarta para buscar uma carta por nome ou ID. <b>Mover artista</b>, no Studio, transfere o conjunto sem recadastrar imagens.
@@ -111,7 +111,7 @@ Use /categorias para gerenciar os caminhos e /editcarta para buscar uma carta po
 
 A exclusão de nome exige confirmação e remove os dados associados às cartas, incluindo cópias, wishlist e curtidas. Não pode ser desfeita pelo bot.
 
-🧭 Equipe 10/16""",
+🧭 Equipe 10/17""",
     """📝 <b>Textos e molduras</b>
 
 Abra /textos para buscar mensagens por comando ou assunto e editar o texto ou a mídia. Envie formatação e emojis Premium diretamente pelo Telegram. O painel permite alternar a versão Premium/básica e revisar a básica.
@@ -122,7 +122,7 @@ Responda a um PNG como arquivo com /moldura tier.
 
 Use 1 a 5 para os tiers comuns e 6 para SS+. As imagens originais são preservadas.
 
-🧭 Equipe 11/16""",
+🧭 Equipe 11/17""",
     """🎨 <b>Emojis padrão do bot</b>
 
 Use /setaremoji ou <b>Emojis padrão</b> no editor de mensagens. Escolha mixes, EccoCoins, coleção, wishlist, Vitrine, perfil, tags, curtida ou um tier; depois envie o emoji comum ou Premium.
@@ -131,7 +131,7 @@ Use /setaremoji ou <b>Emojis padrão</b> no editor de mensagens. Escolha mixes, 
 
 Os botões de cartas mostram cor e tier. Quando o Premium não estiver disponível, usam a reserva 🩵 🩷 💚 🧡 ❤️ 🟪.
 
-🧭 Equipe 12/16""",
+🧭 Equipe 12/17""",
     """🎉 <b>Eventos</b>
 
 Abra <b>Eventos</b> no Studio ou use /evento. Cada evento usa as categorias e subcategorias do catálogo normal, com suas próprias cartas e moldura.
@@ -140,7 +140,7 @@ Abra <b>Eventos</b> no Studio ou use /evento. Cada evento usa as categorias e su
 
 No menu, configure agenda, ativação manual, mixes de presente, texto e mídia. O modo de teste é exclusivo da equipe autorizada. Cartas de evento mantêm sua identificação própria e suas molduras após o encerramento.
 
-🧭 Equipe 13/16""",
+🧭 Equipe 13/17""",
     """👥 <b>Equipe e acesso</b>
 
 Use /veradms para consultar integrantes e permissões. Superadmins gerenciam cargos pelo painel <b>Ver administradores</b>; /addadm, /addeditor e /remadm são os atalhos.
@@ -149,7 +149,7 @@ Use /veradms para consultar integrantes e permissões. Superadmins gerenciam car
 
 O Studio inclui busca e botões para banir ou desbanir. Banir bloqueia o uso do bot. Comandos administrativos ficam silenciosos para usuários comuns.
 
-🧭 Equipe 14/16""",
+🧭 Equipe 14/17""",
     """🎲 <b>Mixes e inventários</b>
 
 Use /darmixes respondendo a alguém, ou informe o destino e a quantidade:
@@ -162,7 +162,7 @@ O destino também pode ser ID ou apelido. Há botões de quantidades e opção d
 
 /deleteall zera os inventários de todos e exige confirmação de superadmin. Essa ação é diferente de excluir uma conta individual.
 
-🧭 Equipe 15/16""",
+🧭 Equipe 15/17""",
     """🧹 <b>Excluir uma conta de teste</b>
 
 Só superadmins veem <b>Excluir conta de usuário</b> na área de equipe do Studio. Busque por apelido, @ ou ID e revise a conta antes de confirmar.
@@ -171,5 +171,18 @@ Só superadmins veem <b>Excluir conta de usuário</b> na área de equipe do Stud
 
 Integrantes com cargo ativo não podem ser excluídos. Remova o cargo primeiro. As cartas, categorias, textos e outras contribuições que a pessoa criou permanecem no bot.
 
-🧭 Equipe 16/16""",
+🧭 Equipe 16/17""",
+    """🛍️ <b>Loja: venda e compra</b>
+
+A loja calcula 1 mix por 60 EccoCoins. Valores de venda por cópia:
+
+<blockquote>🩵 T1: 2 · 🩷 T2: 3 · 💚 T3: 6
+🧡 T4: 12 · ❤️ T5: 20 · 🟪 SS+: 1.200
+🎄 Evento: 120 · Unitário: regra de T1</blockquote>
+
+O jogador pesquisa por nome/ID ou navega pelos nomes do inventário. Escolhe versão e quantidade e revisa o valor antes de confirmar. O lote comum exclui SS+ e eventos, que precisam ser escolhidos separadamente.
+
+Todos os textos desse fluxo estão no editor, pesquisando /loja.
+
+🧭 Equipe 17/17""",
 ]

@@ -38,7 +38,7 @@ class UpdateTests(unittest.TestCase):
             self.assertIn('1/2',latest)
 
     def test_actual_release_is_dated_short_and_has_new_id(self):
-        releases=notices._releases();release=releases[-1]
+        releases=notices._releases();release=next(r for r in releases if r['id']=='2026-12-04-aviso-guia-v3')
         self.assertEqual(release['date'],'2026-12-04')
         self.assertEqual(release['supersedes'],['2026-12-04-aviso-dia-v2'])
         self.assertEqual(len(release['pages']),6)

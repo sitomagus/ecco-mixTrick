@@ -7,6 +7,7 @@ import random
 import asyncio
 from collections import Counter
 from handlers.public_menu import default_commands
+from handlers.shop_rules import SHOP_TEXTS, SHOP_VARS
 import psycopg2
 from psycopg2.pool import ThreadedConnectionPool, PoolError
 from datetime import date, datetime, time as datetime_time, timedelta
@@ -226,18 +227,6 @@ TEXTOS_PADRAO = {
     "doacao_enviada": "✅ Você doou {quantidade}x <b>{carta}</b> para <b>{destinatario}</b>.",
     "doacao_privado_enviada": "🎁 Você doou {quantidade}x <b>{carta}</b> para <b>{destinatario}</b>.",
     "doacao_grupo": "🎁 {remetente} doou {quantidade}x <b>{carta}</b> para {destinatario}!",
-    "loja_menu": (
-        "🫧 <b>EccoCoin</b>\n\nSaldo: <b>{saldo}</b> EccoCoins\nMixes: <b>{giros}</b>\n\n"
-        "Venda cartas por 1 EccoCoin cada. Cada mix custa 10 EccoCoins."
-    ),
-    "loja_venda_prompt": "Escolha a carta que quer vender ao bot:",
-    "loja_venda_quantidade": "Você tem {quantidade}x <b>{carta}</b>. Cada cópia rende 1 EccoCoin. Quantas vai vender?",
-    "loja_busca_prompt": "Digite o nome do personagem/artista que quer vender:",
-    "loja_busca_vazia": "Não encontrei cartas suas com <b>{busca}</b>.",
-    "loja_custom_prompt": "Digite a quantidade de cartas que deseja vender:",
-    "loja_vendido": "✅ Vendido: {quantidade}x <b>{carta}</b>. Você recebeu {quantidade} EccoCoins.\nSaldo: <b>{saldo}</b> 🫧",
-    "loja_compra_prompt": "Cada mix custa 10 EccoCoins. Seu saldo permite até {max_giros} mixes. Quantos quer comprar?",
-    "loja_comprado": "✅ Comprou {quantidade} mix(es) por {preco} EccoCoins.\nSaldo: {saldo} 🫧 • Mixes disponíveis: {giros} 🎲",
     "wishlist_titulo": "💧 <b>Wishlist de {jogador}</b>",
     "wishlist_vazia": "<i>A wishlist está vazia.</i>",
     "wishlist_adicionar": "Escolha uma carta para adicionar à wishlist:",
@@ -277,6 +266,8 @@ TEXTOS_PADRAO = {
     "studio_inicio_editor": "📝 <b>Editor do Studio</b>\n\nEdite os textos públicos e gerencie tags de artistas/personagens em lote.",
     "studio_pagina": "🎛️ <b>Ecco-Mix Studio · Página {pagina}/3</b>\n\n🎲 10 mixes diários; reposição à meia-noite de São Paulo; mixes acumulam.",
 }
+
+TEXTOS_PADRAO.update(SHOP_TEXTS)
 
 TEXTOS_META = {
     "start_texto": {
@@ -393,6 +384,12 @@ TEXTOS_META = {
     "studio_inicio_editor": {"titulo": "📝 Studio · Mensagem inicial do editor", "vars": "(sem variáveis)"},
     "studio_pagina": {"titulo": "🎛️ Studio · Cabeçalho e regras das páginas", "vars": "{pagina}"},
 }
+
+for _shop_key,_shop_vars in SHOP_VARS.items():
+    TEXTOS_META.setdefault(_shop_key,{'titulo':'🛍️ /loja · '+_shop_key.removeprefix('loja_').replace('_',' '),'vars':_shop_vars})
+    TEXTOS_META[_shop_key]['vars']=_shop_vars
+del _shop_key,_shop_vars
+
 
 CATALOGO_INICIAL = {
     "Animes": [],
@@ -988,6 +985,16 @@ def iniciar_banco():
         cur.execute("DELETE FROM config_textos WHERE chave IN ('start_texto','comandos_texto','texto_emojis_livres_start_texto','texto_emojis_livres_comandos_texto')")
         cur.execute("INSERT INTO bot_migrations(versao) VALUES('menu_publico_20261204_v1')")
 
+    cur.execute("SELECT 1 FROM bot_migrations WHERE versao='loja_precos_60_v1'")
+    if not cur.fetchone():
+        keys=list(SHOP_TEXTS)
+        cur.execute("""INSERT INTO config_textos(chave,valor)
+            SELECT 'backup_loja_20261204_'||chave,valor FROM config_textos WHERE chave=ANY(%s)
+            ON CONFLICT DO NOTHING""",(keys,))
+        cur.execute('DELETE FROM config_textos WHERE chave=ANY(%s)',(keys,))
+        cur.execute('DELETE FROM config_textos WHERE chave=ANY(%s)',(['texto_emojis_livres_'+key for key in keys],))
+        cur.execute("INSERT INTO bot_migrations(versao) VALUES('loja_precos_60_v1')")
+
     from handlers.tier_rules import create_schema
     create_schema(cur)
     cur.execute("CREATE INDEX IF NOT EXISTS idx_inventario_user_carta ON inventario (user_id, carta_id);")
@@ -1406,6 +1413,7 @@ async def main():
     )
 
     # Antes de canal, cadastro e XP: comandos da equipe ficam invisíveis ao público.
+    app.add_handler(MessageHandler(filters.COMMAND, handler_loja_comando), group=-5)
     app.add_handler(MessageHandler(filters.ALL, handler_admin_silencioso), group=-100)
     app.add_handler(CallbackQueryHandler(handler_admin_silencioso, pattern=r"."), group=-100)
     app.add_handler(CallbackQueryHandler(callback_conta_reset, pattern=r"^conta_reset\|"), group=-4)
@@ -1735,6 +1743,7 @@ from handlers import redo_photo as _redo_photo_handlers
 from handlers import admin_access as _admin_access_handlers
 from handlers import account_reset as _account_reset_handlers
 from handlers import emoji_admin as _emoji_admin_handlers
+from handlers import shop as _shop_handlers
 
 _HANDLER_MODULES = (
     _player_handlers, _spin_handlers, _catalog_handlers, _economy_handlers,
@@ -1742,7 +1751,7 @@ _HANDLER_MODULES = (
     _text_editor_handlers, _admin_studio_handlers, _subscription_handlers,
     _vitrine_handlers, _name_delete_handlers, _admin_updates_handlers,
     _studio_tiers_handlers, _redo_photo_handlers,
-    _admin_access_handlers, _account_reset_handlers, _emoji_admin_handlers,
+    _admin_access_handlers, _account_reset_handlers, _emoji_admin_handlers, _shop_handlers,
 )
 for _handler_module in _HANDLER_MODULES:
     _handler_module.bind_namespace(globals())
