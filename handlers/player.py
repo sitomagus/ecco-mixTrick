@@ -28,7 +28,7 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # literalmente. Preserve a personalização, mas mantenha a linha do jogador dinâmica.
     template_start, qtd_linhas_jogador = re.subn(
         r"(?im)^([^\n]*Jogador(?:</b>|\*\*)?\s*:(?:</b>|\*\*)?\s*).*$",
-        r"\1{apelido}",
+        r"\1<b>{apelido}</b>",
         template_start,
         count=1,
     )
@@ -74,113 +74,13 @@ async def cmd_comandos(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 def _pagina_comandos(page: int = 0):
-    texto = obter_texto_publico("comandos_texto")
-    linhas = texto.splitlines()
-    title = linhas[0] if linhas else "📜 <b>Comandos do Ecco-Mix Trick</b>"
-    prefixos = ("🌱 <b>", "🎧 <b>", "🏷️ <b>", "🫧 <b>", "💠 <b>")
-    secoes = []
-    secao_atual = None
-    for linha in linhas[1:]:
-        linha = linha.strip()
-        if not linha:
-            continue
-        if linha.startswith(prefixos):
-            secao_atual = linha
-        elif linha.startswith("• ") and secao_atual:
-            secoes.append((secao_atual, linha))
-
-    # Bancos existentes ainda podem guardar a lista antiga, sem seções. Classifica
-    # as próprias linhas salvas para manter edições feitas no Studio.
-    if not secoes:
-        secoes_por_comando = {
-            "start": "🌱 <b>Começar e perfil</b>", "ajuda": "🌱 <b>Começar e perfil</b>",
-            "apelido": "🌱 <b>Começar e perfil</b>", "perfil": "🌱 <b>Começar e perfil</b>",
-            "casar": "🌱 <b>Começar e perfil</b>", "divorciar": "🌱 <b>Começar e perfil</b>",
-            "meuid": "🌱 <b>Começar e perfil</b>", "info": "🌱 <b>Começar e perfil</b>",
-            "comandos": "🌱 <b>Começar e perfil</b>", "comados": "🌱 <b>Começar e perfil</b>",
-            "mixar": "🎧 <b>Mixes e cartas</b>", "girar": "🎧 <b>Mixes e cartas</b>",
-            "catalogo": "🎧 <b>Mixes e cartas</b>", "cartas": "🎧 <b>Mixes e cartas</b>",
-            "carta": "🎧 <b>Mixes e cartas</b>", "artista": "🎧 <b>Mixes e cartas</b>",
-            "colecao": "🎧 <b>Mixes e cartas</b>", "col": "🎧 <b>Mixes e cartas</b>",
-            "vitrine": "🎧 <b>Mixes e cartas</b>", "tag": "🏷️ <b>Tags e rankings</b>",
-            "ranking": "🏷️ <b>Tags e rankings</b>", "top": "🏷️ <b>Tags e rankings</b>",
-            "wishlist": "🫧 <b>Wishlist e trocas</b>", "trocar": "🫧 <b>Wishlist e trocas</b>",
-            "doar": "🫧 <b>Wishlist e trocas</b>", "loja": "💠 <b>Loja e eventos</b>",
-            "eventos": "💠 <b>Loja e eventos</b>", "natalpresente": "💠 <b>Loja e eventos</b>",
-            "pular": "💠 <b>Loja e eventos</b>",
-        }
-        for linha in linhas[1:]:
-            linha = linha.strip()
-            if not linha.startswith("• "):
-                continue
-            match = re.search(r"/([\w]+)", linha)
-            secao = secoes_por_comando.get(match.group(1).lower()) if match else None
-            if secao:
-                secoes.append((secao, linha))
-
-    if not secoes:
-        linhas = TEXTOS_PADRAO["comandos_texto"].splitlines()
-        secao_atual = None
-        for linha in linhas[1:]:
-            linha = linha.strip()
-            if not linha:
-                continue
-            if linha.startswith(prefixos):
-                secao_atual = linha
-            elif linha.startswith("• ") and secao_atual:
-                secoes.append((secao_atual, linha))
-
-    # Acrescenta comandos novos aos textos que já estavam salvos antes desta
-    # reorganização, sem apagar descrições personalizadas no Studio.
-    linhas_padrao = TEXTOS_PADRAO["comandos_texto"].splitlines()
-    secao_padrao = None
-    canonicos = []
-    for linha in linhas_padrao[1:]:
-        linha = linha.strip()
-        if not linha:
-            continue
-        if linha.startswith(prefixos):
-            secao_padrao = linha
-        elif linha.startswith("• ") and secao_padrao:
-            canonicos.append((secao_padrao, linha))
-    comandos_salvos = {
-        comando.lower()
-        for _, linha in secoes
-        for comando in re.findall(r"/([\w]+)", linha)
-    }
-    for secao, linha in canonicos:
-        comandos_linha = {comando.lower() for comando in re.findall(r"/([\w]+)", linha)}
-        if comandos_linha and not comandos_linha.intersection(comandos_salvos):
-            secoes.append((secao, linha))
-            comandos_salvos.update(comandos_linha)
-    ordem_secoes = {
-        "🌱 <b>Começar e perfil</b>": 0,
-        "🎧 <b>Mixes e cartas</b>": 1,
-        "🏷️ <b>Tags e rankings</b>": 2,
-        "🫧 <b>Wishlist e trocas</b>": 3,
-        "💠 <b>Loja e eventos</b>": 4,
-    }
-    secoes = [item for _, item in sorted(enumerate(secoes), key=lambda par: (ordem_secoes.get(par[1][0], 99), par[0]))]
-
-    per_page = 6
-    pages = max(1, (len(secoes) + per_page - 1) // per_page)
-    page = max(0, min(page, pages - 1))
-    corpo = []
-    secao_exibida = None
-    for secao, linha in secoes[page * per_page:(page + 1) * per_page]:
-        if secao != secao_exibida:
-            corpo.append(secao)
-            secao_exibida = secao
-        corpo.append(linha)
-
-    nav = []
-    if page:
-        nav.append(InlineKeyboardButton("⬅️ Anterior", callback_data=f"comandos|{page - 1}"))
-    nav.append(InlineKeyboardButton(f"{page + 1}/{pages}", callback_data="comandos|noop"))
-    if page + 1 < pages:
-        nav.append(InlineKeyboardButton("Próxima ➡️", callback_data=f"comandos|{page + 1}"))
-    markup = InlineKeyboardMarkup([nav]) if pages > 1 else None
-    return f"{title}\n\n" + "\n".join(corpo), markup
+    from handlers.public_menu import command_page
+    text,page,pages=command_page(obter_texto_publico('comandos_texto'),page)
+    nav=[]
+    if page:nav.append(InlineKeyboardButton('⬅️ Anterior',callback_data=f'comandos|{page-1}'))
+    nav.append(InlineKeyboardButton(f'{page+1}/{pages}',callback_data='comandos|noop'))
+    if page+1<pages:nav.append(InlineKeyboardButton('Próxima ➡️',callback_data=f'comandos|{page+1}'))
+    return text,InlineKeyboardMarkup([nav])
 
 
 async def callback_comandos(update: Update, context: ContextTypes.DEFAULT_TYPE):

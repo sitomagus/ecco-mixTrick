@@ -43,6 +43,7 @@ def _montar_home_textos(page: int = 0) -> tuple[str, InlineKeyboardMarkup]:
             InlineKeyboardButton("🌱 Ativar Básica", callback_data="txmgr|mode|basico"),
         ],
         [InlineKeyboardButton("👀 Revisar textos básicos", callback_data="txmgr|basiclist|0")],
+        [InlineKeyboardButton("🎨 Emojis padrão · /setaremoji", callback_data="emojiadm|page|0")],
         [
             InlineKeyboardButton("🎞 Mídia do /start", callback_data="txmgr|start_media"),
             InlineKeyboardButton("🎨 Emojis dos tiers", callback_data="txmgr|tiers"),
@@ -346,6 +347,7 @@ async def txmgr_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if acao == "reset":
         chave = context.user_data.get("tx_chave")
         remover_config_valor(chave)
+        remover_config_valor("texto_emojis_livres_"+chave)
         await query.answer("Restaurado para o padrão!")
         texto, markup = _montar_view_texto(chave)
         await query.edit_message_text(texto, reply_markup=markup, parse_mode="HTML")
@@ -396,6 +398,7 @@ async def txmgr_receber_texto(update: Update, context: ContextTypes.DEFAULT_TYPE
 
     try:
         salvar_config_valor(chave, novo_html)
+        salvar_config_valor("texto_emojis_livres_"+chave,"1")
         texto, markup = _montar_view_texto(chave)
         await update.message.reply_text(texto, reply_markup=markup, parse_mode="HTML")
     except Exception as e:

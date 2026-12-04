@@ -1,9 +1,11 @@
 """Handlers desta área. Serviços comuns são ligados por bot.py no startup."""
 from __future__ import annotations
 import logging
+from handlers.editor_media import edit_panel as _edit_panel, show_card as _show_card, leave_panel as _leave_panel
+from handlers.emoji_rules import tier_button, send_with_emoji_fallback
 from types import SimpleNamespace
 from handlers.tier_rules import remember_media
-from handlers.tag_rules import parse_tags, inherit_or_customize, write_card_tags, restore_card
+from handlers.tag_rules import parse_tags, inherit_or_customize, write_card_tags, restore_card, parse_caption_tags, apply_caption_tags, default_tags
 
 def bind_namespace(namespace):
     """Disponibiliza os helpers compartilhados do ponto de entrada."""
@@ -107,16 +109,19 @@ async def _cmd_criar_carta(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     texto_original = " ".join(context.args or []).strip()
+    # O + de SS+ pertence ao tier; só o + separado antes das hashtags é delimitador.
+    first_tag = texto_original.find('#')
+    command_part = texto_original if first_tag < 0 else texto_original[:first_tag].rstrip()
+    tag_part = '' if first_tag < 0 else texto_original[first_tag:]
+    if first_tag >= 0 and re.search(r"\s\+\s*$",command_part):
+        command_part = re.sub(r"\s\+\s*$",'',command_part)
+        tag_part = '+ '+tag_part
     try:
-        tags = parse_tags(texto_original) if "#" in texto_original else []
+        tag_spec = parse_caption_tags(tag_part)
     except ValueError as exc:
         await msg.reply_text(str(exc))
         return
-    texto_sem_tags = re.sub(r"(?<!\w)#[\w-]+", " ", texto_original, flags=re.UNICODE).strip()
-    if len(tags) > 3:
-        await msg.reply_text("Cada carta pode ter no máximo 3 tags. Use até três etiquetas com #.")
-        return
-
+    texto_sem_tags = command_part.strip()
     tier = None
     partes_comma = [parte.strip() for parte in texto_sem_tags.split(",") if parte.strip()]
     somente_nome_existente = False
@@ -195,7 +200,7 @@ async def _cmd_criar_carta(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "cat_nome": local["cat_nome"], "sub_id": local["sub_id"], "sub_nome": local["sub_nome"],
         "subsub_id": local["subsub_id"], "subsub_nome": local["subsub_nome"], "event_id": None,
         "raw_file_id": raw_id, "media_type": media_type, "cadastro_modo": "manual",
-        "quick_create": True, "quick_tags": tags,
+        "quick_create": True, "quick_tag_spec": tag_spec,
     }
     contexto_temporario = SimpleNamespace(user_data=dados, bot=context.bot)
     await _salvar_nova_carta(update, contexto_temporario, tier)
@@ -423,7 +428,7 @@ async def _mostrar_menu_privacidade(update: Update, context: ContextTypes.DEFAUL
         [InlineKeyboardButton("⬅️ Voltar à lista", callback_data="wiz_mode|back")],
     ])
     if update.callback_query:
-        await update.callback_query.edit_message_text(texto, reply_markup=teclado, parse_mode="HTML")
+        await _edit_panel(update.callback_query, texto, reply_markup=teclado, parse_mode="HTML")
     else:
         await update.effective_message.reply_text(texto, reply_markup=teclado, parse_mode="HTML")
     return ST_TIER_MODE
@@ -437,11 +442,11 @@ async def _pedir_modo_ou_imagem(update: Update, context: ContextTypes.DEFAULT_TY
         context.user_data["cadastro_modo"] = "unico"
         texto = (
             f"🎧 <b>{esc(nome)}</b>\n\nEnvie a <b>foto</b> ou <b>GIF</b> da carta.\n"
-            "🏷️ Opcional: envie #tags na legenda para personalizar esta versão; no automático, valem para as próximas fotos do mesmo nome.\n"
+            "🏷️ Legenda: <code>#padrão + #exclusiva</code>. Já tem padrão? Use <code>+ #exclusiva</code>.\n"
             f"<i>(Fotos são padronizadas automaticamente em {LARGURA_CARTA}×{ALTURA_CARTA})</i>"
         )
         if update.callback_query:
-            await update.callback_query.edit_message_text(texto, parse_mode="HTML")
+            await _edit_panel(update.callback_query, texto, parse_mode="HTML")
         else:
             await msg.reply_text(texto, parse_mode="HTML")
         return ST_MIDIA
@@ -476,7 +481,7 @@ async def _pedir_modo_ou_imagem(update: Update, context: ContextTypes.DEFAULT_TY
         + "Envie <code>/cancel</code> a qualquer momento para parar."
     )
     if update.callback_query:
-        await update.callback_query.edit_message_text(texto, reply_markup=teclado, parse_mode="HTML")
+        await _edit_panel(update.callback_query, texto, reply_markup=teclado, parse_mode="HTML")
     else:
         await msg.reply_text(texto, reply_markup=teclado, parse_mode="HTML")
     return ST_TIER_MODE
@@ -484,14 +489,20 @@ async def _pedir_modo_ou_imagem(update: Update, context: ContextTypes.DEFAULT_TY
 async def _pedir_imagem(update: Update, context: ContextTypes.DEFAULT_TYPE, tier: int | None = None):
     nome = context.user_data["nome_carta"]
     tier_txt = f" · {obter_emoji_tier(tier)} <b>{TIERS_CONFIG[tier]['curto']}</b>" if tier is not None else ""
+    conn_tags=get_db();cur_tags=conn_tags.cursor()
+    try:
+        defaults=default_tags(cur_tags,nome) or []
+    finally:
+        cur_tags.close();conn_tags.close()
+    tags_hint="🏷️ Padrão: ("+esc(', '.join('#'+t for t in defaults) or 'nenhuma')+")\n"
     modo_txt = "\nEnvie <code>/cancel</code> para parar o cadastro automático." if context.user_data.get("cadastro_modo") == "auto" else ""
     texto = (
-        f"🎧 <b>{esc(nome)}</b>{tier_txt}{modo_txt}\n\nEnvie a <b>foto</b> ou <b>GIF</b> da carta.\n"
-        "🏷️ Opcional: envie #tags na legenda para personalizar esta versão; no automático, valem para as próximas fotos do mesmo nome.\n"
+        f"🎧 <b>{esc(nome)}</b>{tier_txt}{modo_txt}\n\n{tags_hint}Envie a <b>foto</b> ou <b>GIF</b> da carta.\n"
+        "🏷️ Legenda: <code>#padrão + #exclusiva</code>. Já tem padrão? Use <code>+ #exclusiva</code>.\n"
         f"<i>(Fotos são padronizadas automaticamente em {LARGURA_CARTA}×{ALTURA_CARTA})</i>"
     )
     if update.callback_query:
-        await update.callback_query.edit_message_text(texto, parse_mode="HTML", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton('↩️ Refazer foto anterior', callback_data='redofoto|start')]]))
+        await _edit_panel(update.callback_query, texto, parse_mode="HTML", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton('↩️ Refazer foto anterior', callback_data='redofoto|start')]]))
     else:
         await update.effective_message.reply_text(texto, parse_mode="HTML", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton('↩️ Refazer foto anterior', callback_data='redofoto|start')]]))
     return ST_MIDIA
@@ -512,9 +523,9 @@ async def _wiz_start_common(update: Update, context: ContextTypes.DEFAULT_TYPE, 
 
     if update.callback_query:
         await update.callback_query.answer()
-        await update.callback_query.edit_message_text(texto, reply_markup=markup, parse_mode="HTML")
+        await _edit_panel(update.callback_query, texto, reply_markup=markup, parse_mode="HTML")
     else:
-        await update.effective_message.reply_text(texto, reply_markup=markup, parse_mode="HTML")
+        await send_with_emoji_fallback(update.effective_message.reply_text,text=texto,reply_markup=markup,parse_mode="HTML")
     return ST_CAT
 
 async def wiz_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -573,7 +584,7 @@ async def wiz_escolher_cat(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     await query.answer()
     if query.data == "wiz_new_cat":
-        await query.edit_message_text("✏️ Digite o <b>nome da nova categoria</b>:", parse_mode="HTML")
+        await _edit_panel(query, "✏️ Digite o <b>nome da nova categoria</b>:", parse_mode="HTML")
         return ST_NEW_CAT
 
     cat_id = int(query.data.split("|")[1])
@@ -599,7 +610,7 @@ async def wiz_escolher_cat(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data["subsub_nome"] = None
 
     if tem_subs:
-        await query.edit_message_text(
+        await _edit_panel(query,
             f"📂 <b>Categoria:</b> {esc(cat_nome)}\n\n"
             f"<b>Passo 2/5</b> — Escolha a <b>subcategoria</b> ou crie uma nova:",
             reply_markup=montar_teclado_subcategorias(cat_id),
@@ -607,7 +618,7 @@ async def wiz_escolher_cat(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         return ST_SUB
 
-    await query.edit_message_text(
+    await _edit_panel(query,
         f"📂 <b>Categoria:</b> {esc(cat_nome)}\n\n"
         "Escolha um nome existente ou envie o nome da carta por mensagem:",
         reply_markup=montar_teclado_nomes(context),
@@ -657,10 +668,10 @@ async def wiz_decidir_sub(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     await query.answer()
     if query.data == "wiz_sub_sim":
-        await query.edit_message_text("✏️ Digite o <b>nome da nova subcategoria</b>:", parse_mode="HTML")
+        await _edit_panel(query, "✏️ Digite o <b>nome da nova subcategoria</b>:", parse_mode="HTML")
         return ST_NEW_SUB
 
-    await query.edit_message_text(
+    await _edit_panel(query,
         f"📂 <b>Categoria:</b> {esc(context.user_data['cat_nome'])}\n\n"
         "Escolha um nome existente ou envie o nome da carta por mensagem:",
         reply_markup=montar_teclado_nomes(context),
@@ -676,7 +687,7 @@ async def wiz_escolher_sub(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     await query.answer()
     if query.data == "wiz_new_sub":
-        await query.edit_message_text("✏️ Digite o <b>nome da nova subcategoria</b>:", parse_mode="HTML")
+        await _edit_panel(query, "✏️ Digite o <b>nome da nova subcategoria</b>:", parse_mode="HTML")
         return ST_NEW_SUB
 
     sub_id = int(query.data.split("|")[1])
@@ -695,7 +706,7 @@ async def wiz_escolher_sub(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data["subsub_nome"] = None
 
     if tem_subsubs:
-        await query.edit_message_text(
+        await _edit_panel(query,
             f"📂 <b>{esc(context.user_data['cat_nome'])} • {esc(sub_nome)}</b>\n\n"
             "Envie o nome da carta para adicionar direto nesta subcategoria. "
             "Se precisar, você pode escolher um grupo pelos botões abaixo.",
@@ -704,7 +715,7 @@ async def wiz_escolher_sub(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         return ST_NOME
 
-    await query.edit_message_text(
+    await _edit_panel(query,
         f"📂 <b>{esc(context.user_data['cat_nome'])} • {esc(sub_nome)}</b>\n\n"
         "Escolha um nome existente ou envie o nome da carta por mensagem:",
         reply_markup=montar_teclado_nomes(context),
@@ -760,10 +771,10 @@ async def wiz_decidir_subsub(update: Update, context: ContextTypes.DEFAULT_TYPE)
 
     await query.answer()
     if query.data == "wiz_subsub_sim":
-        await query.edit_message_text("✏️ Digite o <b>nome da nova sub-subcategoria (grupo)</b>:", parse_mode="HTML")
+        await _edit_panel(query, "✏️ Digite o <b>nome da nova sub-subcategoria (grupo)</b>:", parse_mode="HTML")
         return ST_NEW_SUBSUB
 
-    await query.edit_message_text(
+    await _edit_panel(query,
         f"📂 <b>{esc(context.user_data['cat_nome'])} • {esc(context.user_data['sub_nome'])}</b>\n\n"
         "Escolha um nome existente ou envie o nome da carta por mensagem:",
         reply_markup=montar_teclado_nomes(context),
@@ -779,13 +790,13 @@ async def wiz_escolher_subsub(update: Update, context: ContextTypes.DEFAULT_TYPE
 
     await query.answer()
     if query.data == "wiz_new_subsub":
-        await query.edit_message_text("✏️ Digite o <b>nome da nova sub-subcategoria (grupo)</b>:", parse_mode="HTML")
+        await _edit_panel(query, "✏️ Digite o <b>nome da nova sub-subcategoria (grupo)</b>:", parse_mode="HTML")
         return ST_NEW_SUBSUB
 
     if query.data == "wiz_no_subsub":
         context.user_data["subsub_id"] = None
         context.user_data["subsub_nome"] = None
-        await query.edit_message_text(
+        await _edit_panel(query,
             f"📂 <b>{esc(context.user_data['cat_nome'])} • {esc(context.user_data['sub_nome'])}</b>\n\n"
             "Escolha um nome existente ou envie o nome da carta por mensagem:",
             reply_markup=montar_teclado_nomes(context),
@@ -804,7 +815,7 @@ async def wiz_escolher_subsub(update: Update, context: ContextTypes.DEFAULT_TYPE
     context.user_data["subsub_id"] = subsub_id
     context.user_data["subsub_nome"] = subsub_nome
 
-    await query.edit_message_text(
+    await _edit_panel(query,
         f"📂 <b>{esc(context.user_data['cat_nome'])} • {esc(context.user_data['sub_nome'])} • {esc(subsub_nome)}</b>\n\n"
         "Escolha um nome existente ou envie o nome da carta por mensagem:",
         reply_markup=montar_teclado_nomes(context),
@@ -862,7 +873,7 @@ async def wiz_escolher_nome(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data["sub_nome"] = None
         context.user_data["subsub_id"] = None
         context.user_data["subsub_nome"] = None
-        await query.edit_message_text(
+        await _edit_panel(query,
             "📂 Escolha a nova categoria para continuar o cadastro:",
             reply_markup=montar_teclado_categorias(),
         )
@@ -874,7 +885,7 @@ async def wiz_escolher_nome(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await query.answer("Escolha uma subcategoria antes de selecionar um grupo.", show_alert=True)
             return ST_NOME
         await query.answer()
-        await query.edit_message_text(
+        await _edit_panel(query,
             "🏷️ Escolha o grupo para cadastrar a carta:",
             reply_markup=montar_teclado_subsubcategorias(sub_id, context.user_data.get("sub_nome") or "subcategoria"),
         )
@@ -882,17 +893,17 @@ async def wiz_escolher_nome(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     if query.data == "wiz_new_sub":
         await query.answer()
-        await query.edit_message_text("✏️ Digite o <b>nome da nova subcategoria</b>:", parse_mode="HTML")
+        await _edit_panel(query, "✏️ Digite o <b>nome da nova subcategoria</b>:", parse_mode="HTML")
         return ST_NEW_SUB
 
     if query.data == "wiz_new_subsub_from_nome":
         await query.answer()
-        await query.edit_message_text("✏️ Digite o <b>nome da nova sub-subcategoria (grupo)</b>:", parse_mode="HTML")
+        await _edit_panel(query, "✏️ Digite o <b>nome da nova sub-subcategoria (grupo)</b>:", parse_mode="HTML")
         return ST_NEW_SUBSUB
 
     if query.data == "wiz_new_nome":
         await query.answer()
-        await query.edit_message_text("✏️ Digite o <b>nome do novo artista / integrante / personagem</b>:", parse_mode="HTML")
+        await _edit_panel(query, "✏️ Digite o <b>nome do novo artista / integrante / personagem</b>:", parse_mode="HTML")
         return ST_NEW_NOME
 
     idx = int(query.data.split("|")[1])
@@ -972,7 +983,7 @@ async def wiz_escolher_modo_tier(update: Update, context: ContextTypes.DEFAULT_T
     nome = context.user_data.get("nome_carta")
     if mode == "back":
         await query.answer()
-        await query.edit_message_text(
+        await _edit_panel(query,
             "Escolha um nome para cadastrar ou gerenciar a disponibilidade nos mixes:",
             reply_markup=montar_teclado_nomes(context), parse_mode="HTML",
         )
@@ -999,9 +1010,9 @@ async def wiz_escolher_modo_tier(update: Update, context: ContextTypes.DEFAULT_T
     botoes = []
     for tier in livres:
         emoji = texto_limpo_botao(obter_emoji_tier(tier))
-        botoes.append([InlineKeyboardButton(f"{emoji} {TIERS_CONFIG[tier]['nome']}", callback_data=f"wiz_tier|{tier}")])
+        botoes.append([tier_button("",tier,f"wiz_tier|{tier}",obter_emoji_tier(tier),obter_versao_textos_publicos())])
     botoes.append([InlineKeyboardButton("❌ Cancelar", callback_data="wiz_cancel")])
-    await query.edit_message_text(
+    await _edit_panel(query,
         f"🎚️ Escolha o tier para <b>{esc(context.user_data['nome_carta'])}</b>:",
         reply_markup=InlineKeyboardMarkup(botoes), parse_mode="HTML",
     )
@@ -1013,16 +1024,11 @@ async def wiz_receber_midia(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     msg = update.message
     caption = msg.caption or ""
-    nome_tags = context.user_data.get("nome_carta")
-    if context.user_data.get("session_tags_name") != nome_tags:
-        context.user_data.pop("session_tags", None)
-    if "#" in caption:
-        try:
-            context.user_data["session_tags"] = parse_tags(caption)
-            context.user_data["session_tags_name"] = nome_tags
-        except ValueError as exc:
-            await msg.reply_text(str(exc))
-            return ST_MIDIA
+    try:
+        context.user_data['photo_tag_spec'] = parse_caption_tags(caption)
+    except ValueError as exc:
+        await msg.reply_text(str(exc))
+        return ST_MIDIA
     if msg.animation:
         context.user_data["raw_file_id"] = msg.animation.file_id
         context.user_data["media_type"] = "animation"
@@ -1080,10 +1086,7 @@ async def wiz_receber_midia(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 async def _mostrar_tiers_manuais(update: Update, context: ContextTypes.DEFAULT_TYPE):
     livres = _tiers_livres(context)
-    botoes = [[InlineKeyboardButton(
-        f"{texto_limpo_botao(obter_emoji_tier(t))} {TIERS_CONFIG[t]['nome']}",
-        callback_data=f"wiz_tier|{t}",
-    )] for t in livres]
+    botoes = [[tier_button("",t,f"wiz_tier|{t}",obter_emoji_tier(t),obter_versao_textos_publicos())] for t in livres]
     botoes.append([InlineKeyboardButton("❌ Cancelar", callback_data="wiz_cancel")])
     await update.effective_message.reply_text(
         f"🎚️ Escolha um tier livre para <b>{esc(context.user_data['nome_carta'])}</b>:",
@@ -1160,12 +1163,20 @@ async def _salvar_nova_carta(update: Update, context: ContextTypes.DEFAULT_TYPE,
         VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id
     """, (nome_carta, cat_id, sub_id, subsub_id, tier, peso, final_file_id, media_type, raw_file_id, event_id))
     nova_id = cur.fetchone()[0]
-    tags_criacao = context.user_data.get("quick_tags") or context.user_data.get("session_tags")
-    personalizadas, tags_usadas = inherit_or_customize(cur, nome_carta, nova_id, tags_criacao)
-    remember_media(cur, context.user_data['admin_id'], nova_id)
-    conn.commit()
-    cur.close()
-    conn.close()
+    spec = context.user_data.get('quick_tag_spec') or context.user_data.get('photo_tag_spec') or {'defaults': None, 'extras': []}
+    try:
+        personalizadas, tags_usadas = apply_caption_tags(cur,nome_carta,nova_id,spec)
+        defaults_next=default_tags(cur,nome_carta) or []
+        remember_media(cur, context.user_data['admin_id'], nova_id)
+        conn.commit()
+    except ValueError as exc:
+        conn.rollback()
+        await msg.reply_text(str(exc)+"\nReenvie a foto com as tags corrigidas.")
+        return ST_MIDIA
+    finally:
+        cur.close();conn.close()
+    context.user_data.pop('photo_tag_spec',None)
+    context.user_data.pop('quick_tag_spec',None)
 
     if context.user_data.get('pending_create'):
         return nova_id
@@ -1181,7 +1192,7 @@ async def _salvar_nova_carta(update: Update, context: ContextTypes.DEFAULT_TYPE,
         linha_carta = f"🃏 <b>{nova_id}. {esc(nome_carta)}</b> • tier único"
 
     linha_carta += "\n🏷️ " + esc(", ".join("#" + tag for tag in tags_usadas) or "sem tags")
-    linha_carta += " · personalizadas nesta carta" if personalizadas else " · padrão do nome"
+    linha_carta += " · padrão + adicionais desta carta" if personalizadas else " · padrão do nome"
 
     auto = context.user_data.get("cadastro_modo") == "auto" and not event_id
     if context.user_data.get("quick_create"):
@@ -1192,7 +1203,7 @@ async def _salvar_nova_carta(update: Update, context: ContextTypes.DEFAULT_TYPE,
         ])
         await msg.reply_text(
             f"✅ <b>Carta cadastrada pelo atalho!</b>\n\n{linha_carta}\n💿 <b>{cat_codigo}. {local_str}</b>\n\n"
-            + ("Tags personalizadas apenas nesta carta." if personalizadas else "Esta carta segue as tags padrão do nome."),
+            + ("Adicionais exclusivos desta carta; o padrão do nome continua vinculado." if personalizadas else "Esta carta segue as tags padrão do nome."),
             reply_markup=teclado_quick, parse_mode="HTML",
         )
         return ConversationHandler.END
@@ -1206,6 +1217,8 @@ async def _salvar_nova_carta(update: Update, context: ContextTypes.DEFAULT_TYPE,
             await msg.reply_text(
                 f"✅ <b>Carta cadastrada!</b>\n\n{linha_carta}\n💿 <b>{cat_codigo}. {local_str}</b>\n\n"
                 f"⚡ Envie a próxima imagem: {obter_emoji_tier(proximo)} <b>{esc(nome_carta)} · {TIERS_CONFIG[proximo]['curto']}</b>.\n"
+                f"🏷️ Padrão da próxima carta: ({esc(', '.join('#'+t for t in defaults_next) or 'nenhuma')})\n"
+                "Legenda: <code>#padrão + #exclusiva</code>. O adicional não passa para a próxima foto.\n"
                 "Envie <code>/cancel</code> para parar ou /refazerfoto para substituir a imagem anterior.", parse_mode="HTML",
                 reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton('↩️ Refazer foto anterior', callback_data='redofoto|start')]]),
             )
@@ -1238,7 +1251,7 @@ async def wiz_cancel(update: Update, context: ContextTypes.DEFAULT_TYPE):
     ])
     if update.callback_query:
         await update.callback_query.answer("Cancelado.")
-        await update.callback_query.edit_message_text("Cadastro cancelado. O que deseja fazer agora?", reply_markup=teclado)
+        await _edit_panel(update.callback_query, "Cadastro cancelado. O que deseja fazer agora?", reply_markup=teclado)
     else:
         await update.message.reply_text("Cadastro cancelado. O que deseja fazer agora?", reply_markup=teclado)
     context.user_data.clear()
@@ -1251,7 +1264,7 @@ async def wiz_finish(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await query.answer("Essa sessão pertence a outro editor.", show_alert=True)
             return ST_NOME
         await query.answer("Sessão encerrada.")
-        await query.edit_message_text(
+        await _edit_panel(query,
             "✅ Cadastro contínuo finalizado. Abra o Studio para iniciar outra tarefa.",
             reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🛠️ Abrir Studio", callback_data="studio_menu")]]),
         )
@@ -1316,7 +1329,7 @@ def _montar_lista_selecao_edicao(page: int = 0) -> tuple[str, InlineKeyboardMark
     linha = []
     for cid, cnome, ctier in cartas_pag:
         emoji = texto_limpo_botao(obter_emoji_tier(ctier))
-        linha.append(InlineKeyboardButton(f"#{cid} {cnome} {emoji}", callback_data=f"ed_pick|{cid}"))
+        linha.append(tier_button(f"#{cid} {cnome}", ctier, f"ed_pick|{cid}", obter_emoji_tier(ctier), obter_versao_textos_publicos()))
         if len(linha) == 2:
             botoes.append(linha)
             linha = []
@@ -1356,7 +1369,7 @@ def _montar_resultados_edicao(busca: str, page: int = 0):
     botoes = []
     linha = []
     for cid, nome, tier in cartas:
-        linha.append(InlineKeyboardButton(f"#{cid} {nome[:28]} T{tier}", callback_data=f"ed_pick|{cid}"))
+        linha.append(tier_button(f"#{cid} {nome[:28]}",tier,f"ed_pick|{cid}",obter_emoji_tier(tier),obter_versao_textos_publicos()))
         if len(linha) == 2:
             botoes.append(linha)
             linha = []
@@ -1375,9 +1388,9 @@ def _montar_resultados_edicao(busca: str, page: int = 0):
 
 def _montar_menu_edicao(d: dict) -> tuple[str, InlineKeyboardMarkup]:
     conn = get_db(); cur = conn.cursor()
-    cur.execute("SELECT tags_personalizadas FROM cartas WHERE id=%s", (d["id"],))
+    cur.execute("SELECT tags_personalizadas,tags_adicionais,tags_removidas FROM cartas WHERE id=%s", (d["id"],))
     row = cur.fetchone()
-    modo_tags = "Personalizadas nesta carta" if row and row[0] else "Seguindo o padrão do nome"
+    modo_tags = "Lista própria desta carta" if row and row[0] else ("Padrão com exceções desta carta" if row and (row[1] or row[2]) else "Seguindo o padrão do nome")
     cur.execute("SELECT t.nome FROM carta_tags ct JOIN tags t ON t.id=ct.tag_id WHERE ct.carta_id=%s ORDER BY t.nome", (d["id"],))
     tags_texto = ", ".join("#" + r[0] for r in cur.fetchall()) or "nenhuma"
     cur.close(); conn.close()
@@ -1437,15 +1450,15 @@ async def ed_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 return ConversationHandler.END
             context.user_data["ed_carta"] = d
             texto, markup = _montar_menu_edicao(d)
-            await update.effective_message.reply_text(texto, reply_markup=markup, parse_mode="HTML")
+            await _show_card(update.effective_message,d,texto,markup)
             return ED_MENU
 
     texto, markup = _montar_lista_selecao_edicao(0)
     if update.callback_query:
         await update.callback_query.answer()
-        await update.callback_query.edit_message_text(texto, reply_markup=markup, parse_mode="HTML")
+        await _edit_panel(update.callback_query, texto, reply_markup=markup, parse_mode="HTML")
     else:
-        await update.effective_message.reply_text(texto, reply_markup=markup, parse_mode="HTML")
+        await send_with_emoji_fallback(update.effective_message.reply_text,text=texto,reply_markup=markup,parse_mode="HTML")
     return ED_MENU
 
 async def ed_receber_id_texto(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -1466,7 +1479,7 @@ async def ed_receber_id_texto(update: Update, context: ContextTypes.DEFAULT_TYPE
         write_card_tags(cur, d["id"], values, True)
         conn.commit(); cur.close(); conn.close()
         texto,markup=_montar_menu_edicao(d)
-        await update.message.reply_text("Tags personalizadas apenas nesta carta.\n\n"+texto,reply_markup=markup,parse_mode="HTML")
+        await _show_card(update.message,d,texto,markup)
         return ED_MENU
 
     alvo_raw = update.message.text.replace("#", "").strip()
@@ -1477,7 +1490,7 @@ async def ed_receber_id_texto(update: Update, context: ContextTypes.DEFAULT_TYPE
             return ED_MENU
         context.user_data["ed_search_query"] = busca
         texto, markup = _montar_resultados_edicao(busca)
-        await update.message.reply_text(texto, reply_markup=markup, parse_mode="HTML")
+        await send_with_emoji_fallback(update.message.reply_text,text=texto,reply_markup=markup,parse_mode="HTML")
         return ED_MENU
 
     d = _carregar_carta_dict(int(alvo_raw))
@@ -1487,7 +1500,7 @@ async def ed_receber_id_texto(update: Update, context: ContextTypes.DEFAULT_TYPE
 
     context.user_data["ed_carta"] = d
     texto, markup = _montar_menu_edicao(d)
-    await update.message.reply_text(texto, reply_markup=markup, parse_mode="HTML")
+    await _show_card(update.message,d,texto,markup)
     return ED_MENU
 
 async def ed_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -1511,7 +1524,7 @@ async def ed_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data.pop("ed_waiting_tags", None)
         texto, markup = _montar_menu_edicao(d)
         await query.answer("Esta carta voltou a seguir as tags padrão.", show_alert=True)
-        await query.edit_message_text(texto, reply_markup=markup, parse_mode="HTML")
+        await _edit_panel(query, texto, reply_markup=markup, parse_mode="HTML")
         return ED_MENU
 
     if query.data == "ed_tags":
@@ -1520,7 +1533,7 @@ async def ed_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await query.answer("Escolha uma carta primeiro.",show_alert=True); return ED_MENU
         conn=get_db(); cur=conn.cursor(); cur.execute("SELECT t.nome FROM tags t JOIN carta_tags ct ON ct.tag_id=t.id WHERE ct.carta_id=%s ORDER BY t.nome",(d["id"],)); current=", ".join(x[0] for x in cur.fetchall()); cur.close(); conn.close()
         context.user_data["ed_waiting_tags"]=True
-        await query.answer(); await query.edit_message_text(f"Tags desta carta: {esc(current) if current else 'nenhuma'}\nEnvie até 3 tags separadas por vírgula ou com #. A lista substitui apenas as tags deste ID. Digite <code>limpar</code> para deixar esta carta sem tags.", parse_mode="HTML", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Voltar", callback_data="ed_pick|" + str(d['id']))]]))
+        await query.answer(); await _edit_panel(query, f"Tags desta carta: {esc(current) if current else 'nenhuma'}\nEnvie até 3 tags separadas por vírgula ou com #. A lista substitui apenas as tags deste ID. Digite <code>limpar</code> para deixar esta carta sem tags.", parse_mode="HTML", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Voltar", callback_data="ed_pick|" + str(d['id']))]]))
         return ED_MENU
 
     if query.data == "studio_menu":
@@ -1530,7 +1543,7 @@ async def ed_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             [InlineKeyboardButton("📚 Catálogo", callback_data="studio_go|catalogo"), InlineKeyboardButton("📦 Mover artista", callback_data="studio_go|moverartista")],
         ])
         await query.answer()
-        await query.edit_message_text("🛠️ <b>Ecco-Mix Studio</b>\n\nEscolha o que deseja fazer:", reply_markup=teclado, parse_mode="HTML")
+        await _leave_panel(query, "🛠️ <b>Ecco-Mix Studio</b>\n\nEscolha o que deseja fazer:", reply_markup=teclado, parse_mode="HTML")
         context.user_data.clear()
         return ConversationHandler.END
 
@@ -1539,19 +1552,19 @@ async def ed_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data["ed_page"] = nova_pag
         await query.answer()
         texto, markup = _montar_lista_selecao_edicao(nova_pag)
-        await query.edit_message_text(texto, reply_markup=markup, parse_mode="HTML")
+        await _leave_panel(query, texto, reply_markup=markup, parse_mode="HTML")
         return ED_MENU
 
     if query.data == "ed_back_list":
         await query.answer()
         pag = context.user_data.get("ed_page", 0)
         texto, markup = _montar_lista_selecao_edicao(pag)
-        await query.edit_message_text(texto, reply_markup=markup, parse_mode="HTML")
+        await _leave_panel(query, texto, reply_markup=markup, parse_mode="HTML")
         return ED_MENU
 
     if query.data == "ed_search":
         await query.answer()
-        await query.edit_message_text("Digite o nome completo ou um trecho do nome da carta:")
+        await _leave_panel(query, "Digite o nome completo ou um trecho do nome da carta:")
         return ED_MENU
 
     if query.data.startswith("ed_searchpage|"):
@@ -1559,7 +1572,7 @@ async def ed_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         busca = context.user_data.get("ed_search_query", "")
         texto, markup = _montar_resultados_edicao(busca, page)
         await query.answer()
-        await query.edit_message_text(texto, reply_markup=markup, parse_mode="HTML")
+        await _leave_panel(query, texto, reply_markup=markup, parse_mode="HTML")
         return ED_MENU
 
     if query.data.startswith("ed_pick|"):
@@ -1572,7 +1585,7 @@ async def ed_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await query.answer()
         context.user_data["ed_carta"] = d
         texto, markup = _montar_menu_edicao(d)
-        await query.edit_message_text(texto, reply_markup=markup, parse_mode="HTML")
+        await _show_card(query,d,texto,markup)
         return ED_MENU
 
     if query.data == "ed_delete":
@@ -1584,14 +1597,14 @@ async def ed_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             [InlineKeyboardButton("🗑️ Confirmar exclusão", callback_data="ed_delete_confirm"), InlineKeyboardButton("Cancelar", callback_data="ed_delete_cancel")],
         ])
         await query.answer()
-        await query.edit_message_text(f"Excluir permanentemente <b>#{d['id']} {esc(d['nome'])}</b>? A carta também será removida das coleções e wishlists.", reply_markup=teclado, parse_mode="HTML")
+        await _edit_panel(query, f"Excluir permanentemente <b>#{d['id']} {esc(d['nome'])}</b>? A carta também será removida das coleções e wishlists.", reply_markup=teclado, parse_mode="HTML")
         return ED_MENU
 
     if query.data == "ed_delete_cancel":
         d = context.user_data.get("ed_carta")
         await query.answer("Exclusão cancelada.")
         texto, markup = _montar_menu_edicao(d)
-        await query.edit_message_text(texto, reply_markup=markup, parse_mode="HTML")
+        await _show_card(query,d,texto,markup)
         return ED_MENU
 
     if query.data == "ed_delete_confirm":
@@ -1606,7 +1619,7 @@ async def ed_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data.pop("ed_carta", None)
         texto, markup = _montar_lista_selecao_edicao(context.user_data.get("ed_page", 0))
         await query.answer("Carta excluída.")
-        await query.edit_message_text("Carta excluída.\n\n" + texto, reply_markup=markup, parse_mode="HTML")
+        await _edit_panel(query, "Carta excluída.\n\n" + texto, reply_markup=markup, parse_mode="HTML")
         return ED_MENU
 
     d = context.user_data.get("ed_carta")
@@ -1652,7 +1665,7 @@ async def ed_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             if categoria_usa_tiers(d["cat_id"], d.get("sub_id"), d.get("subsub_id"), d["nome"], d.get("event_id"))
             else f"🃏 <b>{d['id']}. {esc(d['nome'])}</b> • tier único"
         )
-        await query.edit_message_text(
+        await _leave_panel(query,
             f"✅ <b>Carta #{d['id']} atualizada!</b>\n\n"
             f"{linha_carta}\n"
             f"💿 <b>{cat_codigo}. {local_str}</b>\n\nO que deseja fazer agora?",
@@ -1669,7 +1682,7 @@ async def ed_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await query.answer()
 
     if op == "nome":
-        await query.edit_message_text(
+        await _edit_panel(query,
             f"✏️ Nome atual: <b>{esc(d['nome'])}</b>\n\nDigite o <b>novo nome</b> da carta:",
             parse_mode="HTML"
         )
@@ -1695,7 +1708,7 @@ async def ed_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         botoes.append([InlineKeyboardButton("➕ Criar nova categoria", callback_data="ed_new_cat")])
         botoes.append([InlineKeyboardButton("⬅️ Voltar", callback_data="ed_voltar")])
 
-        await query.edit_message_text(
+        await _edit_panel(query,
             "📂 Escolha a <b>nova categoria</b> ou crie uma:",
             reply_markup=InlineKeyboardMarkup(botoes),
             parse_mode="HTML"
@@ -1703,7 +1716,7 @@ async def ed_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return ED_CAT
 
     if op == "midia":
-        await query.edit_message_text(
+        await _edit_panel(query,
             f"🖼️ Envie a <b>nova foto</b> (padronizada em {LARGURA_CARTA}×{ALTURA_CARTA}) ou <b>novo GIF</b> para a carta <b>#{d['id']}</b>:",
             parse_mode="HTML"
         )
@@ -1728,10 +1741,10 @@ async def ed_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 botoes.append([InlineKeyboardButton(f"⛔ {t_cfg['nome']} (Já existe)", callback_data=f"ed_tlock|{t}")])
             else:
                 marca = " (Atual)" if t == d["tier"] else ""
-                botoes.append([InlineKeyboardButton(f"{em_btn} {t_cfg['nome']}{marca}", callback_data=f"ed_tier|{t}")])
+                botoes.append([tier_button(marca.strip(),t,f"ed_tier|{t}",obter_emoji_tier(t),obter_versao_textos_publicos())])
         botoes.append([InlineKeyboardButton("⬅️ Voltar", callback_data="ed_voltar")])
 
-        await query.edit_message_text(
+        await _edit_panel(query,
             f"💎 Escolha o novo <b>Tier</b> para <b>{esc(d['nome'])}</b>:",
             reply_markup=InlineKeyboardMarkup(botoes),
             parse_mode="HTML"
@@ -1767,7 +1780,7 @@ async def ed_receber_nome(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     d["nome"] = novo_nome
     texto, markup = _montar_menu_edicao(d)
-    await update.message.reply_text(texto, reply_markup=markup, parse_mode="HTML")
+    await _show_card(update.message,d,texto,markup)
     return ED_MENU
 
 async def ed_escolher_cat(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -1781,11 +1794,11 @@ async def ed_escolher_cat(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     if query.data == "ed_voltar":
         texto, markup = _montar_menu_edicao(d)
-        await query.edit_message_text(texto, reply_markup=markup, parse_mode="HTML")
+        await _show_card(query,d,texto,markup)
         return ED_MENU
 
     if query.data == "ed_new_cat":
-        await query.edit_message_text("✏️ Digite o <b>nome da nova categoria</b>:", parse_mode="HTML")
+        await _edit_panel(query, "✏️ Digite o <b>nome da nova categoria</b>:", parse_mode="HTML")
         return ED_NEW_CAT
 
     cat_id = int(query.data.split("|")[1])
@@ -1814,7 +1827,7 @@ async def ed_escolher_cat(update: Update, context: ContextTypes.DEFAULT_TYPE):
         botoes.append([InlineKeyboardButton("➕ Criar nova subcategoria", callback_data="ed_new_sub")])
         botoes.append([InlineKeyboardButton("➖ Sem subcategoria", callback_data="ed_sem_sub")])
 
-        await query.edit_message_text(
+        await _edit_panel(query,
             f"📂 Categoria: <b>{esc(cat_nome)}</b>\nEscolha a <b>subcategoria</b>:",
             reply_markup=InlineKeyboardMarkup(botoes),
             parse_mode="HTML"
@@ -1826,7 +1839,7 @@ async def ed_escolher_cat(update: Update, context: ContextTypes.DEFAULT_TYPE):
     d["subsub_id"] = None
     d["subsub_nome"] = None
     texto, markup = _montar_menu_edicao(d)
-    await query.edit_message_text(texto, reply_markup=markup, parse_mode="HTML")
+    await _show_card(query,d,texto,markup)
     return ED_MENU
 
 async def ed_receber_nova_cat(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -1871,7 +1884,7 @@ async def ed_decidir_sub(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     await query.answer()
     if query.data == "ed_sub_sim":
-        await query.edit_message_text("✏️ Digite o <b>nome da nova subcategoria</b>:", parse_mode="HTML")
+        await _edit_panel(query, "✏️ Digite o <b>nome da nova subcategoria</b>:", parse_mode="HTML")
         return ED_NEW_SUB
 
     d = context.user_data["ed_carta"]
@@ -1880,7 +1893,7 @@ async def ed_decidir_sub(update: Update, context: ContextTypes.DEFAULT_TYPE):
     d["subsub_id"] = None
     d["subsub_nome"] = None
     texto, markup = _montar_menu_edicao(d)
-    await query.edit_message_text(texto, reply_markup=markup, parse_mode="HTML")
+    await _show_card(query,d,texto,markup)
     return ED_MENU
 
 async def ed_escolher_sub(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -1893,7 +1906,7 @@ async def ed_escolher_sub(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await query.answer()
 
     if query.data == "ed_new_sub":
-        await query.edit_message_text("✏️ Digite o <b>nome da nova subcategoria</b>:", parse_mode="HTML")
+        await _edit_panel(query, "✏️ Digite o <b>nome da nova subcategoria</b>:", parse_mode="HTML")
         return ED_NEW_SUB
 
     if query.data == "ed_sem_sub":
@@ -1902,7 +1915,7 @@ async def ed_escolher_sub(update: Update, context: ContextTypes.DEFAULT_TYPE):
         d["subsub_id"] = None
         d["subsub_nome"] = None
         texto, markup = _montar_menu_edicao(d)
-        await query.edit_message_text(texto, reply_markup=markup, parse_mode="HTML")
+        await _show_card(query,d,texto,markup)
         return ED_MENU
 
     sub_id = int(query.data.split("|")[1])
@@ -1930,7 +1943,7 @@ async def ed_escolher_sub(update: Update, context: ContextTypes.DEFAULT_TYPE):
     botoes.append([InlineKeyboardButton("➕ Criar sub-subcategoria (grupo)", callback_data="ed_new_subsub")])
     botoes.append([InlineKeyboardButton("➖ Sem sub-subcategoria", callback_data="ed_sem_subsub")])
 
-    await query.edit_message_text(
+    await _edit_panel(query,
         f"📂 Subcategoria: <b>{esc(sub_nome)}</b>\nEscolha a <b>sub-subcategoria (grupo)</b> ou deixe sem:",
         reply_markup=InlineKeyboardMarkup(botoes),
         parse_mode="HTML"
@@ -1989,14 +2002,14 @@ async def ed_decidir_subsub(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     await query.answer()
     if query.data == "ed_subsub_sim":
-        await query.edit_message_text("✏️ Digite o <b>nome da nova sub-subcategoria (grupo)</b>:", parse_mode="HTML")
+        await _edit_panel(query, "✏️ Digite o <b>nome da nova sub-subcategoria (grupo)</b>:", parse_mode="HTML")
         return ED_NEW_SUBSUB
 
     d = context.user_data["ed_carta"]
     d["subsub_id"] = None
     d["subsub_nome"] = None
     texto, markup = _montar_menu_edicao(d)
-    await query.edit_message_text(texto, reply_markup=markup, parse_mode="HTML")
+    await _show_card(query,d,texto,markup)
     return ED_MENU
 
 async def ed_escolher_subsub(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -2009,14 +2022,14 @@ async def ed_escolher_subsub(update: Update, context: ContextTypes.DEFAULT_TYPE)
     await query.answer()
 
     if query.data == "ed_new_subsub":
-        await query.edit_message_text("✏️ Digite o <b>nome da nova sub-subcategoria (grupo)</b>:", parse_mode="HTML")
+        await _edit_panel(query, "✏️ Digite o <b>nome da nova sub-subcategoria (grupo)</b>:", parse_mode="HTML")
         return ED_NEW_SUBSUB
 
     if query.data == "ed_sem_subsub":
         d["subsub_id"] = None
         d["subsub_nome"] = None
         texto, markup = _montar_menu_edicao(d)
-        await query.edit_message_text(texto, reply_markup=markup, parse_mode="HTML")
+        await _show_card(query,d,texto,markup)
         return ED_MENU
 
     subsub_id = int(query.data.split("|")[1])
@@ -2030,7 +2043,7 @@ async def ed_escolher_subsub(update: Update, context: ContextTypes.DEFAULT_TYPE)
     d["subsub_id"] = subsub_id
     d["subsub_nome"] = subsub_nome
     texto, markup = _montar_menu_edicao(d)
-    await query.edit_message_text(texto, reply_markup=markup, parse_mode="HTML")
+    await _show_card(query,d,texto,markup)
     return ED_MENU
 
 async def ed_receber_nova_subsub(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -2064,7 +2077,7 @@ async def ed_receber_nova_subsub(update: Update, context: ContextTypes.DEFAULT_T
     d["subsub_id"] = subsub_id
     d["subsub_nome"] = subsub_oficial
     texto, markup = _montar_menu_edicao(d)
-    await update.message.reply_text(texto, reply_markup=markup, parse_mode="HTML")
+    await _show_card(update.message,d,texto,markup)
     return ED_MENU
 
 async def ed_receber_midia(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -2078,7 +2091,7 @@ async def ed_receber_midia(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return ED_MIDIA
     d.update(data)
     texto, markup = _montar_menu_edicao(d)
-    await update.message.reply_text(texto, reply_markup=markup, parse_mode="HTML")
+    await _show_card(update.message,d,texto,markup)
     return ED_MENU
 
 async def ed_escolher_tier(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -2096,7 +2109,7 @@ async def ed_escolher_tier(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     if query.data == "ed_voltar":
         texto, markup = _montar_menu_edicao(d)
-        await query.edit_message_text(texto, reply_markup=markup, parse_mode="HTML")
+        await _show_card(query,d,texto,markup)
         return ED_MENU
 
     novo_tier = int(query.data.split("|")[1])
@@ -2105,7 +2118,7 @@ async def ed_escolher_tier(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return ED_TIER
     d["tier"] = novo_tier
     texto, markup = _montar_menu_edicao(d)
-    await query.edit_message_text(texto, reply_markup=markup, parse_mode="HTML")
+    await _show_card(query,d,texto,markup)
     return ED_MENU
 
 async def ed_cancel(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -2115,7 +2128,7 @@ async def ed_cancel(update: Update, context: ContextTypes.DEFAULT_TYPE):
     ])
     if update.callback_query:
         await update.callback_query.answer("Cancelado.")
-        await update.callback_query.edit_message_text("Edição cancelada. O que deseja fazer agora?", reply_markup=teclado)
+        await _leave_panel(update.callback_query, "Edição cancelada. O que deseja fazer agora?", reply_markup=teclado)
     else:
         await update.message.reply_text("Edição cancelada. O que deseja fazer agora?", reply_markup=teclado)
     context.user_data.clear()

@@ -6,6 +6,7 @@ import time
 import random
 import asyncio
 from collections import Counter
+from handlers.public_menu import default_commands
 import psycopg2
 from psycopg2.pool import ThreadedConnectionPool, PoolError
 from datetime import date, datetime, time as datetime_time, timedelta
@@ -74,52 +75,21 @@ CHANCE_SS_PLUS = 0.0001
 
 TEXTOS_PADRAO = {
     "start_texto": (
-        "🤩 <b>Ecco-Mix Trick</b>\n"
+        "🎧 <b>Ecco-Mix Trick</b>\n\n"
         "🫧 Jogador: <b>{apelido}</b>\n"
-        "🍃 Mixes disponíveis hoje: <b>{giros}</b>\n\n"
-        "<b>Comandos disponíveis:</b>\n"
-        "• /mixar — Escolher categoria e subcategoria; use <code>/mixar multiplo</code> para vários mixes\n"
-        "• /apelido <code>nome</code> — Registrar seu apelido permanente\n"
-        "• /info — Conhecer o Ecco-Mix Trick\n"
-        "• /comandos — Ver todos os comandos disponíveis"
-        "{dica_apelido}"
+        "{emoji_mix} <b>{giros}</b> mixes disponíveis\n\n"
+        "<b>Por onde começar?</b>\n"
+        "• /mixar — Encontrar novas cartas\n"
+        "• /colecao — Abrir sua coleção\n"
+        "• /info — Entender como funciona\n"
+        "• /comandos — Ver os comandos por assunto"
     ),
     "canal_obrigatorio_prompt": (
         "🔒 Para começar no Ecco-Mix Trick, entre no canal oficial "
         "<a href=\"https://t.me/eccomixclub\">@eccomixclub</a> e toque em "
         "<b>Já entrei · verificar</b>."
     ),
-    "comandos_texto": (
-        "📜 <b>Comandos do Ecco-Mix Trick</b>\n\n"
-        "🌱 <b>Começar e perfil</b>\n"
-        "• /start ou /ajuda — Abrir o bot\n"
-        "• /apelido <code>nome</code> — Registrar seu nome permanente\n"
-        "• /perfil [pessoa] — Ver um perfil\n"
-        "• /casar e /divorciar — Gerenciar seu casamento\n"
-        "• /info — Abrir o guia do bot\n"
-        "• /meuid — Ver seu ID do Telegram\n"
-        "• /comandos ou /comados — Ver esta lista\n\n"
-        "🎧 <b>Mixes e cartas</b>\n"
-        "• /mixar ou /girar — Escolher categoria e fazer mixes; use <code>/mixar multiplo</code> para vários\n"
-        "• /catalogo ou /cartas — Explorar as cartas cadastradas\n"
-        "• /carta <code>ID ou nome</code> — Consultar uma carta\n"
-        "• /artista <code>nome</code> — Ver o progresso de um artista/personagem\n"
-        "• /colecao [nome] — Ver seu inventário ou filtrar por categoria, subcategoria ou sub-subcategoria\n"
-        "• /vitrine — Ver a Vitrine (seu cativeiro de cartas acumuladas)\n\n"
-        "🏷️ <b>Tags e rankings</b>\n"
-        "• /tag <code>nome</code> — Explorar uma tag\n"
-        "• /col <code>tag</code> — Ver sua coleção filtrada por tag\n"
-        "• /ranking ou /top <code>nome</code> — Ver o ranking de um artista/personagem\n\n"
-        "🫧 <b>Wishlist e trocas</b>\n"
-        "• /wishlist [pessoa] — Editar ou consultar uma wishlist\n"
-        "• /trocar <code>@pessoa</code> ou apelido — Propor uma troca\n"
-        "• /doar <code>@pessoa</code> ou apelido — Doar cartas por botões\n\n"
-        "💠 <b>Loja e eventos</b>\n"
-        "• /loja — Vender cartas e comprar mixes com EccoCoins\n"
-        "• /eventos — Ver eventos ativos\n"
-        "• /natalpresente <code>@pessoa</code> — Enviar um presente de Natal\n"
-        "• /pular — Pular a dedicatória do presente"
-    ),
+    "comandos_texto": default_commands(),
     "info_inicio": (
         "📘 <b>Bem-vinde ao Ecco-Mix Trick!</b>\n\n"
         "Aqui você coleciona cartas, completa álbuns e interage com outros jogadores.\n\n"
@@ -140,7 +110,7 @@ TEXTOS_PADRAO = {
         "<blockquote>✴️ Você tem uma carta SS+ deste artista ou personagem.\n"
         "❇️ Você já tem todas as versões cadastradas.\n"
         "🛜 O conjunto tem tier único, é de evento ou ainda está incompleto.</blockquote>\n\n"
-        "Sua wishlist reúne as cartas que você quer encontrar."
+        "Sua wishlist reúne as cartas que você procura. Toque em 🪼 na carta para curtir e adicioná-la à wishlist."
     ),
     "info_tiers": (
         "🎴 <b>Tiers · raridade das cartas</b>\n\n"
@@ -514,7 +484,7 @@ def _tags_por_carta(carta_ids: list[int]) -> dict[int, list[str]]:
 def _texto_tags(carta_ids: list[int], tags_map: dict[int,list[str]] | None = None) -> str:
     tags_map=tags_map if tags_map is not None else _tags_por_carta(carta_ids)
     names=sorted({tag for cid in carta_ids for tag in tags_map.get(int(cid),[])},key=str.lower)
-    return "🏷️ <b>Tags:</b> " + ", ".join(f"#{esc(name)}" for name in names) if names else ""
+    return obter_emoji_padrao("tags")+" <b>Tags:</b> " + ", ".join(f"#{esc(name)}" for name in names) if names else ""
 
 def texto_limpo_botao(html_str: str) -> str:
     """Remove tags HTML (como <tg-emoji>) para exibir em botões inline."""
@@ -1003,6 +973,21 @@ def iniciar_banco():
         """)
         cur.execute("INSERT INTO bot_migrations(versao) VALUES('tags_padrao_excecoes_v1') ON CONFLICT DO NOTHING")
 
+    # Exceções aditivas não substituem as listas personalizadas já existentes.
+    cur.execute("""
+        ALTER TABLE cartas ADD COLUMN IF NOT EXISTS tags_adicionais TEXT[] NOT NULL DEFAULT '{}';
+        ALTER TABLE cartas ADD COLUMN IF NOT EXISTS tags_removidas TEXT[] NOT NULL DEFAULT '{}';
+    """)
+
+    cur.execute("SELECT 1 FROM bot_migrations WHERE versao='menu_publico_20261204_v1'")
+    if not cur.fetchone():
+        # Preserva a cópia anterior, mas aplica o redesenho solicitado a estas duas telas.
+        cur.execute("""INSERT INTO config_textos(chave,valor)
+            SELECT 'backup_menu_20261204_'||chave,valor FROM config_textos
+            WHERE chave IN ('start_texto','comandos_texto') ON CONFLICT DO NOTHING""")
+        cur.execute("DELETE FROM config_textos WHERE chave IN ('start_texto','comandos_texto','texto_emojis_livres_start_texto','texto_emojis_livres_comandos_texto')")
+        cur.execute("INSERT INTO bot_migrations(versao) VALUES('menu_publico_20261204_v1')")
+
     from handlers.tier_rules import create_schema
     create_schema(cur)
     cur.execute("CREATE INDEX IF NOT EXISTS idx_inventario_user_carta ON inventario (user_id, carta_id);")
@@ -1109,6 +1094,9 @@ def obter_texto_publico(chave: str, versao: str | None = None) -> str:
         texto = texto.replace("Tier 4: 30 (+25)", "Tier 4: 30 (+12 mixes)")
         texto = texto.replace("Tier 5: 10 (+50)", "Tier 5: 10 (+15 mixes)")
         texto = texto.replace("SS+: 1 (+100)", "SS+: primeira obtenção em mix (+50 mixes)")
+    from handlers.emoji_rules import resolve_roles
+    texto = resolve_roles(texto,chave,obter_config_valor,versao or obter_versao_textos_publicos(),
+                          obter_config_valor('texto_emojis_livres_'+chave,'0')!='1')
     # Textos personalizados antigos continuam funcionando com a nova nomenclatura.
     texto = re.sub(r"(?<![\w{])girar(?![\w}])", "mixar", texto, flags=re.IGNORECASE)
     texto = re.sub(r"(?<![\w{])giro\(s\)(?![\w}])", "mixes", texto, flags=re.IGNORECASE)
@@ -1118,11 +1106,17 @@ def obter_texto_publico(chave: str, versao: str | None = None) -> str:
         texto = converter_emojis_premium_para_basicos(texto)
     return texto
 
+def obter_emoji_padrao(role: str) -> str:
+    from handlers.emoji_rules import role_emoji
+    return role_emoji(role,obter_config_valor,obter_versao_textos_publicos())
+
+
 def obter_emoji_tier(tier: int, versao: str | None = None) -> str:
-    emoji = obter_config_valor(f"tier_emoji_{tier}", TIERS_CONFIG[tier]["emoji"])
-    if (versao or obter_versao_textos_publicos()) == "basico":
-        emoji = converter_emojis_premium_para_basicos(emoji)
-    return emoji
+    from handlers.emoji_rules import BASIC_TIERS
+    if (versao or obter_versao_textos_publicos()) == 'basico':
+        return BASIC_TIERS[tier]
+    return obter_config_valor(f'tier_emoji_{tier}',BASIC_TIERS[tier])
+
 
 def categoria_usa_tiers(cat_id: int, sub_id=None, subsub_id=None, nome='', event_id=None) -> bool:
     conn = get_db()
@@ -1354,11 +1348,12 @@ async def _regenerar_cartas_moldura_evento(context, event_id: int, moldura_bytes
 
 async def enviar_midia_carta(message, file_id: str, media_type: str, legenda: str, bot=None, reply_markup=None):
     """Envia a foto/GIF da carta com fallback seguro para grupos com restrições."""
+    from handlers.emoji_rules import send_with_emoji_fallback
     try:
         if media_type == "animation":
-            await message.reply_animation(animation=file_id, caption=legenda, parse_mode="HTML", reply_markup=reply_markup)
+            await send_with_emoji_fallback(message.reply_animation,animation=file_id,caption=legenda,parse_mode="HTML",reply_markup=reply_markup)
         else:
-            await message.reply_photo(photo=file_id, caption=legenda, parse_mode="HTML", reply_markup=reply_markup)
+            await send_with_emoji_fallback(message.reply_photo,photo=file_id,caption=legenda,parse_mode="HTML",reply_markup=reply_markup)
         return
     except Exception:
         pass
@@ -1415,6 +1410,8 @@ async def main():
     app.add_handler(CallbackQueryHandler(handler_admin_silencioso, pattern=r"."), group=-100)
     app.add_handler(CallbackQueryHandler(callback_conta_reset, pattern=r"^conta_reset\|"), group=-4)
     app.add_handler(MessageHandler(filters.TEXT, handler_conta_reset_busca), group=-4)
+    app.add_handler(CallbackQueryHandler(callback_setaremoji, pattern=r'^emojiadm\|'), group=-3)
+    app.add_handler(MessageHandler(filters.TEXT, handler_setaremoji), group=-3)
     app.add_handler(MessageHandler(filters.ALL, handler_acesso_canal), group=-1)
     app.add_handler(CallbackQueryHandler(handler_acesso_canal, pattern=r"."), group=-1)
     app.add_handler(CommandHandler('refazerfoto', cmd_refazerfoto), group=-2)
@@ -1624,6 +1621,7 @@ async def main():
     app.add_handler(CommandHandler("studio", cmd_studio_help))
     app.add_handler(CommandHandler(["infoadmin", "admininfo"], cmd_infoadmin))
     app.add_handler(CommandHandler("console", cmd_console))
+    app.add_handler(CommandHandler("setaremoji", cmd_setaremoji))
     app.add_handler(CallbackQueryHandler(callback_console, pattern=r"^console\|"))
     app.add_handler(CommandHandler("atualizacoes", cmd_atualizacoes))
     app.add_handler(CallbackQueryHandler(callback_atualizacoes, pattern=r"^adminnews\|"))
@@ -1705,36 +1703,12 @@ async def main():
     await asyncio.to_thread(repor_giros_diarios)
     asyncio.create_task(loop_reposicao_diaria())
 
+    from handlers.public_menu import SECTIONS
     await app.bot.set_my_commands([
-        BotCommand("start", "Abrir o bot"),
-        BotCommand("ajuda", "Abrir o bot"),
-        BotCommand("mixar", "Escolher uma categoria e mixar cartas"),
-        BotCommand("apelido", "Registrar seu apelido permanente"),
-        BotCommand("info", "Guia do Ecco-Mix Trick"),
-        BotCommand("perfil", "Ver e editar seu perfil"),
-        BotCommand("casar", "Propor casamento a outro jogador"),
-        BotCommand("divorciar", "Encerrar seu casamento"),
-        BotCommand("comandos", "Ver todos os comandos disponíveis"),
-        BotCommand("comados", "Ver todos os comandos disponíveis"),
-        BotCommand("meuid", "Ver seu ID numérico"),
-        BotCommand("colecao", "Ver toda a sua coleção"),
-        BotCommand("col", "Ver coleção por tag"),
-        BotCommand("vitrine", "Ver sua Vitrine (cativeiro)"),
-        BotCommand("catalogo", "Listar cartas por categoria"),
-        BotCommand("cartas", "Listar cartas por categoria"),
-        BotCommand("artista", "Ver progresso nos tiers de um artista"),
-        BotCommand("ranking", "Ver ranking de jogadores de um artista"),
-        BotCommand("top", "Ver ranking de jogadores de um artista"),
-        BotCommand("tag", "Ver coleção ou catálogo de uma tag"),
-        BotCommand("carta", "Visualizar uma carta por ID ou nome"),
-        BotCommand("trocar", "Propor troca de cartas"),
-        BotCommand("doar", "Doar cartas por botões"),
-        BotCommand("wishlist", "Editar ou consultar wishlist"),
-        BotCommand("loja", "Vender cartas e comprar mixes"),
-        BotCommand("eventos", "Ver eventos ativos"),
-        BotCommand("natalpresente", "Presentear uma carta de Natal"),
-        BotCommand("pular", "Pular a dedicatória opcional de um presente"),
-    ])
+        BotCommand(label.split()[0],description[:256])
+        for _,entries in SECTIONS for label,description in entries
+    ]+[BotCommand('comandos','Ver todos os comandos por assunto')])
+
 
     await app.bot.set_webhook(url=f"{WEBHOOK_URL}/webhook", allowed_updates=Update.ALL_TYPES)
     asyncio.create_task(notificar_atualizacao_admins(app.bot))
@@ -1760,6 +1734,7 @@ from handlers import studio_tiers as _studio_tiers_handlers
 from handlers import redo_photo as _redo_photo_handlers
 from handlers import admin_access as _admin_access_handlers
 from handlers import account_reset as _account_reset_handlers
+from handlers import emoji_admin as _emoji_admin_handlers
 
 _HANDLER_MODULES = (
     _player_handlers, _spin_handlers, _catalog_handlers, _economy_handlers,
@@ -1767,7 +1742,7 @@ _HANDLER_MODULES = (
     _text_editor_handlers, _admin_studio_handlers, _subscription_handlers,
     _vitrine_handlers, _name_delete_handlers, _admin_updates_handlers,
     _studio_tiers_handlers, _redo_photo_handlers,
-    _admin_access_handlers, _account_reset_handlers,
+    _admin_access_handlers, _account_reset_handlers, _emoji_admin_handlers,
 )
 for _handler_module in _HANDLER_MODULES:
     _handler_module.bind_namespace(globals())

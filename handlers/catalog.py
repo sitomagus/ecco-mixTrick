@@ -774,7 +774,13 @@ async def cmd_tags_admin(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 tags = parse_tags("#" + tag_text) if sep else []
                 if not names or not tags:
                     raise ValueError("Informe nomes separados por vírgula e de 1 a 3 tags: /tags definir Kuru, Angel #UG #Duo")
-                results = change_defaults(cur, names, tags, action)
+                if all(name.isdigit() for name in names):
+                    from handlers.tag_rules import change_card_tags
+                    results = change_card_tags(cur, [int(name) for name in names], tags, action)
+                elif any(name.isdigit() for name in names):
+                    raise ValueError("Separe a edição por IDs da edição por nomes em comandos diferentes.")
+                else:
+                    results = change_defaults(cur, names, tags, action)
             conn.commit()
         except ValueError as exc:
             conn.rollback()

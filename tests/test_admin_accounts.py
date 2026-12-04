@@ -126,10 +126,11 @@ class AccessTests(unittest.TestCase):
         run(studio.cmd_infoadmin(u, NS()))
         self.assertEqual(len(u.effective_message.sent), 1)
 
-    def test_no_notifications_this_release(self):
+    def test_notification_preferences_preserved(self):
         import json
         releases = json.loads(Path('updates.json').read_text(encoding='utf-8'))['releases']
-        self.assertIs(releases[-1]['notify'], False)
+        self.assertIs(next(r for r in releases if r['id']=='2026-12-04-console-contas')['notify'], False)
+        self.assertIs(releases[-1]['notify'],True)
         self.assertEqual(len({r['id'] for r in releases}), len(releases))
 
 

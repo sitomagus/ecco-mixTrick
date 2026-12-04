@@ -1,4 +1,5 @@
 """Configuração hierárquica de tiers e cadastro das pendências Tier 1."""
+from handlers.editor_media import leave_panel as _leave_panel
 import secrets
 import time
 from types import SimpleNamespace
@@ -60,7 +61,7 @@ def _groups(rows):
 async def _show(target, text, buttons):
     markup = InlineKeyboardMarkup(buttons)
     if hasattr(target, 'edit_message_text'):
-        await target.edit_message_text(text, parse_mode='HTML', reply_markup=markup)
+        await _leave_panel(target,text,parse_mode='HTML',reply_markup=markup)
     else:
         await target.reply_text(text, parse_mode='HTML', reply_markup=markup)
 

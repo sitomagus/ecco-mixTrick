@@ -705,52 +705,13 @@ async def handler_pesquisas_e_venda(update: Update, context: ContextTypes.DEFAUL
         )
         raise ApplicationHandlerStop
 
-async def cmd_carta(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    msg = update.effective_message
-    if not msg:
-        return
-
-    try:
-        carta_id = int(context.args[0].replace("#", ""))
-    except (IndexError, ValueError):
-        await msg.reply_text("Uso: <code>/carta ID</code> (ex: <code>/carta 5</code>)", parse_mode="HTML")
-        return
-
-    conn = get_db()
-    cur = conn.cursor()
-    cur.execute("""
-        SELECT c.id, c.nome, cat.id, cat.nome, sub.id, sub.nome, subsub.id, subsub.nome,
-               c.tier, c.file_id, c.media_type
-        FROM cartas c
-        JOIN categorias cat ON c.categoria_id = cat.id
-        LEFT JOIN subcategorias sub ON c.subcategoria_id = sub.id
-        LEFT JOIN subsubcategorias subsub ON c.subsubcategoria_id = subsub.id
-        WHERE c.id = %s
-    """, (carta_id,))
-    carta = cur.fetchone()
-    cur.close()
-    conn.close()
-
-    if not carta:
-        await msg.reply_text("Carta não encontrada.")
-        return
-
-    cid, nome, cid_cat, nome_cat, cid_sub, nome_sub, cid_subsub, nome_subsub, tier, file_id, media_type = carta
-    t_cfg = TIERS_CONFIG[tier]
-    t_em = obter_emoji_tier(tier)
-    cat_codigo, local_str = formatar_local_carta(cid_cat, nome_cat, cid_sub, nome_sub, cid_subsub, nome_subsub)
-    legenda = (
-        f"{t_em} <b>{cid}. {esc(nome)}.</b>\n"
-        f"💿 <b>{cat_codigo}. {local_str}</b>\n"
-        f"🔮 <b>Raridade:</b> {t_cfg['nome']}"
-    )
-    await enviar_midia_carta(msg, file_id, media_type, legenda, bot=context.bot)
 
 # ==========================================
 # SISTEMA DE TROCAS (JOGADORES)
 # ==========================================
 def _teclado_curtida(carta_id: int, user_id: int, total: int):
-    return InlineKeyboardMarkup([[InlineKeyboardButton(f"🪼 {total}",callback_data=f"carta|curtir|{carta_id}|{user_id}")]])
+    from handlers.emoji_rules import symbol_button
+    return InlineKeyboardMarkup([[symbol_button(str(total),f'carta|curtir|{carta_id}|{user_id}',obter_emoji_padrao('curtida'),'🪼',obter_versao_textos_publicos())]])
 
 async def _enviar_carta_por_id(target, user_id: int, carta_id: int, bot):
     conn=get_db(); cur=conn.cursor()
@@ -790,20 +751,45 @@ async def _enviar_carta_por_id(target, user_id: int, carta_id: int, bot):
     await enviar_midia_carta(message,file_id,media_type,caption,bot=bot,reply_markup=markup)
 
 async def cmd_carta(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    msg=update.effective_message; user=update.effective_user
-    if not msg or not user: return
+    msg=update.effective_message;user=update.effective_user
+    if not msg or not user:return
     verificar_usuario(user.id,user.username)
-    term=" ".join(context.args).strip().lstrip("#")
+    term=' '.join(context.args or []).strip().lstrip('#')
     if not term:
-        await msg.reply_text("Use <code>/carta ID</code> ou <code>/carta nome</code>.",parse_mode="HTML"); return
+        await msg.reply_text('Use /carta ID ou /carta nome. Para escolher tier: /carta nome T2.');return
     if term.isdigit():
-        await _enviar_carta_por_id(msg,user.id,int(term),context.bot); return
+        await _enviar_carta_por_id(msg,user.id,int(term),context.bot);return
+    from handlers.card_search import parse_card_query
+    from handlers.emoji_rules import tier_button,send_with_emoji_fallback
+    term,requested_tier=parse_card_query(term)
+    if not term:
+        await msg.reply_text('Informe o nome antes do tier. Exemplo: /carta Kagamine Len T2');return
     conn=get_db(); cur=conn.cursor()
-    cur.execute("SELECT c.id,c.nome,c.tier,e.nome FROM cartas c LEFT JOIN eventos e ON e.id=c.event_id WHERE c.nome ILIKE %s ORDER BY c.nome,c.tier,c.id LIMIT 10",(f"%{term}%",)); rows=cur.fetchall(); cur.close(); conn.close()
+    try:
+        sql="SELECT c.id,c.nome,c.tier,e.nome FROM cartas c LEFT JOIN eventos e ON e.id=c.event_id WHERE c.nome ILIKE %s"
+        params=[f'%{term}%']
+        if requested_tier:
+            sql+=' AND c.tier=%s AND c.event_id IS NULL';params.append(requested_tier)
+        cur.execute(sql+' ORDER BY c.nome,c.tier,c.id LIMIT 10',tuple(params))
+        rows=cur.fetchall()
+        missing_tier=bool(requested_tier and not rows)
+        if missing_tier:
+            cur.execute("SELECT c.id,c.nome,c.tier,e.nome FROM cartas c LEFT JOIN eventos e ON e.id=c.event_id WHERE c.nome ILIKE %s ORDER BY c.nome,c.tier,c.id LIMIT 10",(f'%{term}%',))
+            rows=cur.fetchall()
+    finally:
+        cur.close();conn.close()
     if not rows:
-        await msg.reply_text(f"Não encontrei cartas com <b>{esc(term)}</b>.",parse_mode="HTML"); return
-    buttons=[[InlineKeyboardButton(f"#{cid} {nome[:30]} · {evento or f'Tier {tier}'}",callback_data=f"carta|id|{cid}|{user.id}")] for cid,nome,tier,evento in rows]
-    await msg.reply_text(f"Resultados para <b>{esc(term)}</b>. Escolha a versão da carta:",reply_markup=InlineKeyboardMarkup(buttons),parse_mode="HTML")
+        await msg.reply_text(f'Não encontrei cartas com <b>{esc(term)}</b>.',parse_mode='HTML');return
+    if len(rows)==1 and not missing_tier:
+        await _enviar_carta_por_id(msg,user.id,rows[0][0],context.bot);return
+    buttons=[]
+    for cid,nome,tier,evento in rows:
+        label=f'#{cid} {nome[:30]}'
+        button=(InlineKeyboardButton(f'{label} · {evento}',callback_data=f'carta|id|{cid}|{user.id}') if evento else
+                tier_button(label,tier,f'carta|id|{cid}|{user.id}',obter_emoji_tier(tier),obter_versao_textos_publicos()))
+        buttons.append([button])
+    title=(f'Não encontrei o tier solicitado para <b>{esc(term)}</b>. Veja as versões disponíveis:' if missing_tier else f'Resultados para <b>{esc(term)}</b>. Escolha a versão:')
+    await send_with_emoji_fallback(msg.reply_text,text=title,reply_markup=InlineKeyboardMarkup(buttons),parse_mode='HTML')
 
 async def callback_carta_busca(update: Update, context: ContextTypes.DEFAULT_TYPE):
     q=update.callback_query; _,action,carta_id,user_id=q.data.split("|")
@@ -836,7 +822,8 @@ async def callback_carta_busca(update: Update, context: ContextTypes.DEFAULT_TYP
             aviso="Adicionada à wishlist." if adicionou_wishlist_auto else "A carta já estava na wishlist."
         await q.answer(aviso,show_alert=True)
         markup=_teclado_curtida(carta_id,q.from_user.id,total)
-        await q.edit_message_reply_markup(reply_markup=markup)
+        from handlers.emoji_rules import send_with_emoji_fallback
+        await send_with_emoji_fallback(q.edit_message_reply_markup,reply_markup=markup)
         return
     if q.from_user.id!=user_id:
         await q.answer("Abra sua própria busca com /carta.",show_alert=True); return

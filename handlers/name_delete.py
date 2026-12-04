@@ -1,4 +1,5 @@
 """Exclusão de todas as versões de um nome, com prévia e confirmação."""
+from handlers.editor_media import leave_panel as _leave_panel
 import secrets
 import time
 
@@ -13,7 +14,7 @@ __all__ = ["cmd_delnome", "callback_delnome"]
 async def _send(target, text, buttons):
     markup = InlineKeyboardMarkup(buttons)
     if hasattr(target, "edit_message_text"):
-        await target.edit_message_text(text, parse_mode="HTML", reply_markup=markup)
+        await _leave_panel(target,text,parse_mode="HTML",reply_markup=markup)
     else:
         await target.reply_text(text, parse_mode="HTML", reply_markup=markup)
 

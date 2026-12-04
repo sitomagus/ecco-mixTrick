@@ -28,6 +28,7 @@ ADMIN_COMMANDS = {
     "editsub": "Renomear: /editsub ID | novo nome.",
     "tags": "Definir, adicionar, remover ou restaurar tags em lote.",
     "textos": "Editar textos públicos e do Studio.",
+    "setaremoji": "Configurar os emojis padrão do bot e dos tiers.",
     "moldura": "Responder ao PNG com /moldura tier (1 a 6).",
     "remmoldura": "Remover uma moldura: /remmoldura tier.",
     "molduras": "Conferir molduras cadastradas.",
@@ -44,7 +45,7 @@ ADMIN_COMMANDS = {
 _ADMIN_CALLBACK_PREFIXES = (
     "studio_menu", "studio_go|", "studio_ui|", "catmgr|", "wiz_", "ed_",
     "txmgr|", "tagadm|", "tiercfg|", "redofoto|", "delnome|", "deleteall|",
-    "darg|", "mvartist|", "mvlist|", "infoadmin|", "adminnews|", "console|", "conta_reset|",
+    "darg|", "mvartist|", "mvlist|", "infoadmin|", "adminnews|", "console|", "conta_reset|", "emojiadm|",
 )
 _EVENT_ADMIN_ACTIONS = {"admin", "config", "novo", "ativar", "teste", "agenda", "qtd", "texto", "midia", "moldura", "distribuir", "categoria", "teste_menu"}
 
