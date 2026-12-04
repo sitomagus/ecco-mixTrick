@@ -1410,6 +1410,11 @@ async def main():
         .build()
     )
 
+    # Antes de canal, cadastro e XP: comandos da equipe ficam invisíveis ao público.
+    app.add_handler(MessageHandler(filters.ALL, handler_admin_silencioso), group=-100)
+    app.add_handler(CallbackQueryHandler(handler_admin_silencioso, pattern=r"."), group=-100)
+    app.add_handler(CallbackQueryHandler(callback_conta_reset, pattern=r"^conta_reset\|"), group=-4)
+    app.add_handler(MessageHandler(filters.TEXT, handler_conta_reset_busca), group=-4)
     app.add_handler(MessageHandler(filters.ALL, handler_acesso_canal), group=-1)
     app.add_handler(CallbackQueryHandler(handler_acesso_canal, pattern=r"."), group=-1)
     app.add_handler(CommandHandler('refazerfoto', cmd_refazerfoto), group=-2)
@@ -1617,7 +1622,9 @@ async def main():
 
     # Comandos de Admin (Studio)
     app.add_handler(CommandHandler("studio", cmd_studio_help))
-    app.add_handler(CommandHandler("infoadmin", cmd_infoadmin))
+    app.add_handler(CommandHandler(["infoadmin", "admininfo"], cmd_infoadmin))
+    app.add_handler(CommandHandler("console", cmd_console))
+    app.add_handler(CallbackQueryHandler(callback_console, pattern=r"^console\|"))
     app.add_handler(CommandHandler("atualizacoes", cmd_atualizacoes))
     app.add_handler(CallbackQueryHandler(callback_atualizacoes, pattern=r"^adminnews\|"))
     app.add_handler(CallbackQueryHandler(callback_infoadmin, pattern=r"^infoadmin\|"))
@@ -1751,6 +1758,8 @@ from handlers import name_delete as _name_delete_handlers
 from handlers import admin_updates as _admin_updates_handlers
 from handlers import studio_tiers as _studio_tiers_handlers
 from handlers import redo_photo as _redo_photo_handlers
+from handlers import admin_access as _admin_access_handlers
+from handlers import account_reset as _account_reset_handlers
 
 _HANDLER_MODULES = (
     _player_handlers, _spin_handlers, _catalog_handlers, _economy_handlers,
@@ -1758,6 +1767,7 @@ _HANDLER_MODULES = (
     _text_editor_handlers, _admin_studio_handlers, _subscription_handlers,
     _vitrine_handlers, _name_delete_handlers, _admin_updates_handlers,
     _studio_tiers_handlers, _redo_photo_handlers,
+    _admin_access_handlers, _account_reset_handlers,
 )
 for _handler_module in _HANDLER_MODULES:
     _handler_module.bind_namespace(globals())

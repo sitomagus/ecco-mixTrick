@@ -7,71 +7,7 @@ def bind_namespace(namespace):
 
 __all__ = ["bloqueio_nao_admin", "_studio_teclado", "_mostrar_studio", "studio_ui_callback", "studio_filter_tier_cmd", "_mostrar_lista_admins", "_mostrar_permissoes_equipe", "_mostrar_banimentos", "handler_banimento_pesquisa", "handler_usuario_banido", "handler_studio_moldura_media", "cmd_studio_help", "cmd_infoadmin", "callback_infoadmin", "studio_menu_callback", "cmd_set_moldura", "cmd_rem_moldura", "cmd_status_molduras", "cmd_lista_cat", "cmd_edit_cat", "cmd_edit_sub", "cmd_del_carta", "cmd_deleteall", "callback_deleteall", "cmd_moverartista", "iniciar_movimento_artista", "studio_moverartista_start", "_montar_lista_artistas_mover", "studio_moverartista_lista_callback", "studio_moverartista_buscar", "studio_moverartista_receber_nome", "studio_moverartista_cancelar", "callback_moverartista", "_salvar_movimento_artista", "cmd_dar_giros", "_teclado_dargiros", "_dar_giros_alvo", "callback_dargiros", "cmd_add_adm", "cmd_add_editor", "cmd_ver_adms", "cmd_rem_adm"]
 
-_INFOADMIN_PAGINAS = [
-    """🧭 <b>1/5 · Como navegar no Studio</b>
-
-Abra <code>/studio</code> e use os botões. O painel tem páginas: as setas mudam de página e cada botão abre a área escolhida. Para voltar, use os botões de retorno da própria tela; para encerrar um cadastro, use <code>/cancel</code> quando disponível.
-
-O menu respeita as permissões da equipe. Admins têm acesso conforme suas permissões; editores veem as áreas que receberam. Este guia é restrito a administradores e pode ser aberto de novo com <code>/infoadmin</code>.
-
-🫧 As novidades chegam no privado da equipe em páginas curtas após a atualização entrar no ar. Use <code>/atualizacoes</code> no privado para consultar o último aviso. Cada integrante precisa iniciar o bot e mantê-lo desbloqueado para receber.""",
-    """🎴 <b>2/5 · Cadastrar cartas</b>
-
-<code>/addcarta</code> abre o fluxo por botões: categoria → subcategoria → sub-subcategoria opcional → nome → imagem. A regra de tiers segue categoria → subcategoria → sub-subcategoria → nome; o nível mais específico prevalece. Configure pelos botões de categorias ou pela regra do nome no editor da carta. Nomes unitários pulam a escolha de tier.
-
-Para categorias com tiers, escolha <b>Cadastro automático</b> e envie as imagens em sequência; cada imagem recebe o próximo tier livre. Ou escolha <b>Escolher tier</b> para cadastrar uma versão específica. Envie <code>/cancel</code> para parar o cadastro automático. Use <code>/refazerfoto</code> ou <b>Refazer foto anterior</b> para substituir a última imagem que você criou/alterou, mantendo ID e inventários. A última carta é individual por editor. Após substituir, o cadastro retoma o próximo tier. <code>/cancelar</code> durante o refazer mantém a foto anterior e também retoma o cadastro.
-
-Atalho para cadastrar direto: responda à foto/GIF. Para um nome já cadastrado, use <code>/criar nome, tier #tag</code>; por exemplo, <code>/criar Evanora Unlimited, 6 #visualnovel</code>. O bot recupera a localização e a grafia cadastrada. Para um nome novo, informe <code>/criar nome, categoria, subcategoria, tier #tag</code>; exemplo: <code>/criar Angel EDM, Música, Duos, 1 #Ug</code>. O tier SS+ é <b>6</b>. Pode acrescentar a sub-subcategoria entre a subcategoria e o tier. Tags são opcionais.
-
-Para nomes já existentes, letras maiúsculas/minúsculas não importam: o bot mantém a grafia oficial. Nomes novos ficam com a grafia que você digitou. O atalho verifica se o tier já existe. Tags começam com <code>#</code> e são limitadas a três por carta. Sem tags no /criar, a versão acompanha o padrão do nome. Com tags, a lista inteira é personalizada apenas nesse ID. Para nomes novos, as primeiras tags definem o padrão inicial. Veja a página de tags deste guia.""",
-    """🛠️ <b>3/5 · Editar e organizar o catálogo</b>
-
-<code>/editcarta</code> abre a busca por ID ou nome; escolha a carta nos botões para editar imagem, tier, tags ou excluir.
-
-<code>/categorias</code> gerencia categorias, subcategorias e grupos por botões. Os atalhos de texto são <code>/listacat</code>, <code>/editcat ID | novo nome</code> e <code>/editsub ID | novo nome</code>. Prefira o painel de categorias para navegar e revisar antes de alterar.
-
-Use <code>/catalogo</code> para conferir as cartas cadastradas e <code>/filtrartier</code> para filtrar por tier. No Studio, <b>Mover artista/personagem</b> transfere o conjunto para outro caminho sem recadastrar as imagens.
-
-Ao tornar um conjunto unitário, escolha aplicar aos existentes ou só aos próximos nomes. No segundo caso, os nomes existentes preservam suas regras. Para padronizar existentes, o bot mantém Tier 1 e remove Tier 2 a SS+ após confirmação. Nomes sem Tier 1 aparecem como pendências; <b>Cadastrar pendentes agora</b> percorre a lista, mostrando nome, caminho e emoji do tier. Nenhuma carta é apagada até resolver a lista e confirmar novamente. Cartas de evento mantêm sua identificação própria.
-
-<code>/delcarta ID</code> exclui uma carta pelo ID; o editor também oferece a exclusão na tela da carta.
-
-<code>/delnome Nome completo</code> mostra a prévia para excluir um nome e todas as suas cartas de uma vez, incluindo tiers e eventos. Sem nome, abre uma lista paginada. Também disponível em <b>Excluir nome completo</b> no Studio e no editor da carta. Exige permissão de cartas e confirmação: remove cópias nos inventários, wishlist, curtidas, marcos e tags padrão desse nome; cancela trocas pendentes. Não pode ser desfeito pelo bot.""",
-    """🏷️ <b>4/5 · Tags: padrões e versões</b>
-
-Cada nome tem até <b>3 tags padrão</b>. As cartas acompanham esse padrão automaticamente. Tags não alteram categoria, subcategoria ou sub-subcategoria.
-
-<b>Vários nomes, uma única mensagem:</b>
-<code>/tags definir Kuru, Angel, Lucy Bedroque #UG #Duo</code>
-Substitui o padrão dos três nomes por essas duas tags. Use uma, duas ou três #tags; separe nomes por vírgulas.
-
-<code>/tags adicionar Kuru, Angel #Duo</code>
-Acrescenta ao padrão e mantém as outras tags.
-<code>/tags remover Kuru, Angel #UG</code>
-Remove só essa tag do padrão.
-O limite é verificado antes de confirmar. Se algum nome não existir ou passar de três tags, o comando inteiro é cancelado.
-
-<b>Personalizar uma versão na criação:</b>
-<code>/criar Hatsune Miku, 2 #VirtualSinger #LeoNeed</code>
-As tags escritas substituem a lista inteira apenas dessa carta. Sem #tags, ela usa o padrão. Se o nome for novo, as tags viram o padrão inicial dele.
-No cadastro por botões, envie as #tags na legenda da foto; no automático, elas continuam nas próximas fotos do mesmo nome até encerrar com /cancel ou escolher outro nome. Não há etapa extra obrigatória.
-
-<b>Voltar ao padrão:</b>
-<code>/tags restaurar 685, 687</code>
-Ou use <b>♻️ Tags padrão</b> no editor da carta. A versão volta a acompanhar mudanças futuras do padrão.
-<b>Editar tags</b> em /editcarta altera apenas o ID selecionado; envie <code>limpar</code> para uma exceção sem tags.
-
-Alterar o padrão preserva todas as versões personalizadas. /col, /tag e as informações das cartas usam as tags efetivas de cada versão.
-
-<code>/tags</code> sem argumentos abre o painel em lote. <code>/textos</code> edita textos públicos e do Studio, aceitando formatação e emojis Premium enviados diretamente pelo Telegram.""",
-    """🎉 <b>5/5 · Eventos, molduras e equipe</b>
-
-O botão <b>Eventos</b> no Studio cria e configura eventos. As cartas do evento usam as categorias/subcategorias normais; para cadastrar por atalho, responda à imagem com <code>/addcarta-nomedoevento</code> usando o slug/nome do evento. A recompensa, agenda, moldura e ativação são configuradas no menu do evento.
-
-<code>/moldura 1</code> a <code>5</code> salva uma moldura PNG respondida como arquivo; <code>/molduras</code> lista as molduras; <code>/remmoldura 1</code> a <code>5</code> remove uma.
-
-<code>/darmixes</code> adiciona mixes respondendo a alguém ou usando ID/arroba/apelido. <code>/veradms</code> lista a equipe e as permissões. <code>/addadm</code>, <code>/remadm</code> e <code>/addeditor</code> gerenciam funções conforme a hierarquia de acesso. <code>/deleteall</code> apaga o inventário de todos e só pode ser executado por superadmins.""",
-]
+from handlers.admin_guide import INFOADMIN_PAGES as _INFOADMIN_PAGINAS
 
 def _infoadmin_markup(page: int):
     botoes = []
@@ -82,6 +18,7 @@ def _infoadmin_markup(page: int):
     if page + 1 < len(_INFOADMIN_PAGINAS):
         nav.append(InlineKeyboardButton("Próxima ➡️", callback_data=f"infoadmin|{page+1}"))
     botoes.append(nav)
+    botoes.append([InlineKeyboardButton("🖥️ Console de comandos", callback_data="console|0")])
     botoes.append([InlineKeyboardButton("🎛️ Abrir Studio", callback_data="studio_menu")])
     return InlineKeyboardMarkup(botoes)
 
@@ -90,15 +27,14 @@ async def cmd_infoadmin(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
     if not msg or not user:
         return
-    if not eh_admin(user.id):
-        await msg.reply_text("⛔ O guia <code>/infoadmin</code> está disponível apenas para administradores.", parse_mode="HTML")
+    if not eh_editor(user.id):
         return
     await msg.reply_text(_INFOADMIN_PAGINAS[0], parse_mode="HTML", reply_markup=_infoadmin_markup(0))
 
 async def callback_infoadmin(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
-    if not eh_admin(query.from_user.id):
-        await query.answer("Apenas administradores podem abrir este guia.", show_alert=True)
+    if not eh_editor(query.from_user.id):
+        await query.answer()
         return
     if query.data.endswith("|noop"):
         await query.answer()
@@ -153,6 +89,7 @@ def _studio_teclado(page: int, user_id: int) -> InlineKeyboardMarkup:
     else:
         if user_id in SUPER_ADMINS:
             botoes.append([InlineKeyboardButton("👥 Ver administradores", callback_data="studio_ui|admins|0")])
+            botoes.append([InlineKeyboardButton("🧹 Excluir conta de usuário", callback_data="conta_reset|start")])
         if tem_permissao(user_id,"banimentos"):
             botoes.append([InlineKeyboardButton("🚫 Banimentos", callback_data="studio_ui|ban")])
         row=[]

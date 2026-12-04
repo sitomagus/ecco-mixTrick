@@ -22,6 +22,14 @@
         "↩️ <b>Refazer foto sem sair do cadastro</b>\n\nUse <code>/refazerfoto</code> ou <b>Refazer foto anterior</b> para substituir a última imagem que você cadastrou ou alterou.\n\n<blockquote>Se o bot já pediu o Tier 2, ele volta à imagem do Tier 1.\nDepois da substituição, retoma o pedido do Tier 2.\nO ID e as cópias da carta são mantidos.</blockquote>\n\nCada editor tem sua própria última carta. Digite <code>/cancelar</code> para manter a foto anterior e retomar de onde parou.",
         "📬 <b>Avisos da equipe organizados</b>\n\nAs mudanças mais recentes aparecem primeiro. As páginas seguintes reúnem os avisos anteriores, incluindo o resumo de 02–04/12.\n\n<blockquote>Ao entregar um novo aviso, o bot tenta remover o aviso anterior enviado por ele.\nReiniciar o bot não repete a mesma atualização.</blockquote>\n\nUse <code>/atualizacoes</code> no privado para consultar o conjunto de novidades. O /infoadmin também foi atualizado com as novas regras."
       ]
+    },
+    {
+      "id": "2026-12-04-console-contas",
+      "notify": false,
+      "pages": [
+        "🖥️ <b>Guia e console da equipe</b>\n\nO /infoadmin foi dividido em páginas curtas por assunto, com exemplos. /admininfo abre o mesmo guia; /console lista os atalhos administrativos em páginas.\n\n<blockquote>Comandos e botões administrativos ficam silenciosos para usuários comuns, antes de qualquer pedido de canal ou cadastro.</blockquote>",
+        "🧹 <b>Excluir conta de teste</b>\n\nSuperadmins podem buscar uma conta por apelido, @ ou ID no Studio e revisar a exclusão.\n\n<blockquote>Remove os dados pessoais e de jogo e libera o apelido. Contas com cargo ativo são protegidas. Cartas, categorias, textos e outras contribuições cadastradas pela pessoa permanecem.</blockquote>\n\nA confirmação revalida o cargo antes de apagar. Esta atualização não dispara aviso para a equipe."
+      ]
     }
   ]
 }
