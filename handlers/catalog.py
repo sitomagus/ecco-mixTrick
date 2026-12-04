@@ -501,7 +501,8 @@ async def _mostrar_colecao(target, user_id: int, username: str | None = None, pa
     progresso = {}
     for nome, cat_id, sub_id, subsub_id, event_id, usa_tiers, tier, possui in progresso_rows:
         chave = (nome.strip().casefold(), cat_id, sub_id, subsub_id, event_id)
-        status = progresso.setdefault(chave, {"total": 0, "obtidas": 0, "ss_plus": False, "unitaria": False})
+        status = progresso.setdefault(chave, {"total": 0, "obtidas": 0, "ss_plus": False, "unitaria": False, "tiers": set()})
+        if possui:status["tiers"].add(int(tier))
         status["total"] += 1
         status["obtidas"] += int(bool(possui))
         status["ss_plus"] = status["ss_plus"] or (tier == 6 and bool(possui))
@@ -531,22 +532,10 @@ async def _mostrar_colecao(target, user_id: int, username: str | None = None, pa
         for grupo in page_rows:
             card_name = grupo["nome"]
             status_conjuntos = [progresso[chave] for chave in grupo["conjuntos"] if chave in progresso]
-            possui_ss_plus = any(status["ss_plus"] for status in status_conjuntos)
-            indicadores = []
-            completo = bool(status_conjuntos) and all(
-                status["total"] > 0 and status["obtidas"] == status["total"]
-                for status in status_conjuntos
-            )
-            if completo:
-                indicadores.append("❇️")
-            if any(status["unitaria"] for status in status_conjuntos) or not completo:
-                indicadores.append("🛜")
-            prefixo = (" ".join(indicadores) + " ") if indicadores else ""
-            sufixo_ss = " ✴️" if possui_ss_plus else ""
-            item_lines.append(
-                f"{prefixo}<code>#{min(grupo['carta_ids'])}</code> "
-                f"<b>{esc(card_name)}</b> <i>({grupo['copias']}x)</i>{sufixo_ss}"
-            )
+            unitario=bool(status_conjuntos) and all(st['unitaria'] for st in status_conjuntos)
+            tiers=sorted({t for st in status_conjuntos if not st['unitaria'] for t in st['tiers']})
+            icons='1/1' if unitario else ' '.join(obter_emoji_tier(t) for t in tiers)
+            item_lines.append(f"<code>#{min(grupo['carta_ids'])}</code> <b>{esc(card_name)}</b> {icons} <i>({grupo['copias']}x)</i>")
         if not item_lines:
             item_lines = ["Ainda não há cartas nesta coleção.", "Use /mixar para encontrar sua primeira carta!"]
 
@@ -560,12 +549,7 @@ async def _mostrar_colecao(target, user_id: int, username: str | None = None, pa
             pagina=page + 1,
             paginas=pages,
         )
-        legenda = (
-            "<blockquote>📌 <b>Indicadores da coleção</b>\n"
-            "✴️ Você possui uma carta SS+ deste personagem/artista.\n"
-            "❇️ Você obteve todas as cartas cadastradas deste conjunto.\n"
-            "🛜 O conjunto é unitário/de evento ou ainda está incompleto.</blockquote>"
-        )
+        legenda = ""
         if "📌 <b>Indicadores da coleção</b>" not in text:
             rodape_pagina = f"🎲 Álbum {page + 1}/{pages}"
             pos_rodape = text.rfind(rodape_pagina)

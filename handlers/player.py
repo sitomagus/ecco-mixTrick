@@ -109,6 +109,18 @@ def _info_markup(page: int) -> InlineKeyboardMarkup:
 def _info_pagina(page: int) -> tuple[str, InlineKeyboardMarkup | None]:
     page = max(0, min(page, len(INFO_CHAVES) - 1))
     content = obter_texto_publico(INFO_CHAVES[page])
+    key=INFO_CHAVES[page]
+    if key=='info_cartas':
+        content=('🎴 <b>Cartas e coleção</b>\n\n'
+            '<blockquote>/colecao — seu álbum\n/colecao musica — filtrar coleção\n/col #tag — filtrar por tag\n/carta nome ou ID — abrir uma carta</blockquote>\n\n'
+            'Ao lado de cada nome, os ícones mostram os tiers que você possui. Unitários aparecem com <b>1/1</b>.\n\n'
+            '🪼 Toque na água-viva da carta para curtir e adicionar à wishlist.')
+    elif key=='info_tiers':
+        content='🎴 <b>Tiers da coleção</b>\n\n<blockquote>'+ '\n'.join(obter_emoji_tier(t)+' '+('SS+' if t==6 else f'Tier {t}') for t in range(1,7))+'</blockquote>\n\nCada versão tem seu próprio ID. Eventos e conjuntos unitários seguem regras próprias.'
+    elif key=='info_vitrine':
+        content=('<blockquote>Somente obtenções em mixes avançam o bônus. Cada carta premia uma vez por jogador.</blockquote>\n\n'
+            '💡 <b>Exemplo:</b> obter 50 cópias da mesma carta T1 em mixes rende <b>5 mixes</b>.\n\n'
+            '<blockquote expandable>Trocar ou vender preserva esse progresso. Cartas recebidas por troca, doação ou loja contam na coleção e no ranking. Eventos ficam fora; unitários seguem T1.</blockquote>')
     if INFO_CHAVES[page] == "info_cartas":
         # Remove a versão antiga, que dizia que a Vitrine pagava EccoCoins.
         content = re.sub(

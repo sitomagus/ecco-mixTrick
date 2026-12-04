@@ -149,10 +149,12 @@ async def _mostrar_vitrine(target, context, user_id: int, page: int = 0):
             )
         itens_texto = "\n".join(linhas)
     else:
-        itens_texto = obter_texto_publico("vitrine_vazia")
+        itens_texto = ('💧 <b>Ainda sem cartas nos marcos.</b>\n'
+            '<blockquote>'+ ' · '.join(obter_emoji_tier(t)+' '+str(CORTES_VITRINE.get(t,1)) for t in range(1,7))+'</blockquote>\n'
+            'Continue colecionando; os bônus contam obtenções em mixes.')
 
     texto = renderizar_template(
-        obter_texto_publico("vitrine_texto"),
+        "🪟 <b>Vitrine de {apelido}</b>\n<blockquote>Seu cativeiro de cartas que atingiram os marcos.</blockquote>\n\n{itens}\n\n💠 {total} cartas · 🌿 {mixes} mixes\n🧭 {pagina}/{paginas}",
         apelido=esc(apelido),
         itens=itens_texto,
         total=len(itens),
