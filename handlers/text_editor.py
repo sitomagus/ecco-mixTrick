@@ -8,6 +8,7 @@ def bind_namespace(namespace):
 __all__ = ["_area_texto_publico", "_montar_home_textos", "_montar_resultados_busca_textos", "_montar_view_texto", "_montar_view_start_media", "_montar_view_tiers_emojis", "txmgr_start", "txmgr_selecionar_texto", "txmgr_callback", "txmgr_receber_texto", "txmgr_receber_start_media", "txmgr_receber_tier_emoji", "txmgr_cancel"]
 
 def _area_texto_publico(chave: str) -> str:
+    if chave.startswith("musica_"): return "/musica · Spotify · Last.fm"
     if chave.startswith("studio_"): return "Studio"
     if chave.startswith("perfil_"): return "/perfil"
     if chave.startswith("casamento_divor") or chave == "casamento_sem_ativo": return "/divorciar"

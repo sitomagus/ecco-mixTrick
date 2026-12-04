@@ -112,7 +112,7 @@ class AccessTests(unittest.TestCase):
                     value = ast.literal_eval(node.args[0])
                     registered.update([value] if isinstance(value, str) else value)
         self.assertEqual(registered-public, set(access.ADMIN_COMMANDS))
-        all_text = ''.join(access._console_page(i)[0] for i in range(8))
+        all_text = ''.join(access._console_page(i)[0] for i in range((len(access.ADMIN_COMMANDS)+4)//4))
         self.assertTrue(all('/'+command in all_text for command in access.ADMIN_COMMANDS))
 
     def test_guide_short_and_navigation(self):

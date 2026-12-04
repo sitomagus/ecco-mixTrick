@@ -26,6 +26,17 @@ SECTIONS=[
         ('divorciar','Encerrar seu casamento.'),
         ('apelido nome','Registrar seu apelido permanente, se ainda não tiver um.'),
     ]),
+    ('🎧 <b>Cápsulas musicais</b>',[
+        ('musica','Abrir o guia musical, fontes e importação de histórico.'),
+        ('lastfm usuario','Conectar seu perfil público do Last.fm.'),
+        ('capsula [AAAA-MM]','Gerar a cápsula Last.fm; sem mês, usa o anterior.'),
+        ('setspotify','Conectar ou trocar sua conta Spotify no privado.'),
+        ('spotify [AAAA-MM]','Gerar pelo login ou enviar JSON/ZIP com este comando na legenda.'),
+    ]),
+    ('🫧 <b>Preferências musicais</b>',[
+        ('setnickname nome','Alterar só o nome da cápsula musical; não muda seu apelido do jogo.'),
+        ('apagar','Apagar apenas vínculos e preferências musicais, com confirmação.'),
+    ]),
     ('🌐 <b>Loja, eventos e ajuda</b>',[
         ('loja','Vender cartas e comprar mixes com EccoCoins.'),
         ('eventos','Consultar eventos ativos e seus comandos próprios.'),

@@ -78,6 +78,7 @@ def _delete_account(user_id):
             ("banimentos", "user_id=%s", (user_id,)),
             ("admin_ultima_midia", "user_id=%s", (user_id,)),
             ("admin_update_deliveries", "user_id=%s", (user_id,)),
+            ("ecco_music_perfis", "id=%s", (user_id,)),
         ):
             # A tabela de avisos pode não existir em instalações sem notificações.
             cur.execute("SELECT to_regclass(%s)", (table,))

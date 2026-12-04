@@ -14,6 +14,7 @@ ADMIN_COMMANDS = {
     "infoadmin": "Ler o guia de administração; alias: /admininfo.",
     "admininfo": "Mesmo guia de /infoadmin.",
     "console": "Consultar todos os atalhos administrativos.",
+    "musicastatus": "Conferir ativação e credenciais musicais sem mostrar segredos.",
     "atualizacoes": "Consultar novidades da equipe no privado.",
     "addcarta": "Cadastrar por botões ou em sequência.",
     "criar": "Responder à imagem: nome, caminho, tier #tags.",

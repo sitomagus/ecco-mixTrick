@@ -93,7 +93,7 @@ async def callback_comandos(update: Update, context: ContextTypes.DEFAULT_TYPE):
     page = int(q.data.split("|")[1])
     content, markup = _pagina_comandos(page)
     await q.edit_message_text(content, parse_mode="HTML", reply_markup=markup)
-INFO_CHAVES = ("info_inicio", "info_giros", "info_cartas", "info_tiers", "info_vitrine", "info_comunidade", "info_loja_eventos")
+INFO_CHAVES = ("info_inicio", "info_giros", "info_cartas", "info_tiers", "info_vitrine", "info_comunidade", "info_loja_eventos", "info_musica")
 
 INFO_PAGINA_VITRINE = INFO_CHAVES.index("info_vitrine")
 

@@ -8,6 +8,7 @@ import asyncio
 from collections import Counter
 from handlers.public_menu import default_commands
 from handlers.shop_rules import SHOP_TEXTS, SHOP_VARS
+from music import runtime as music_runtime
 import psycopg2
 from psycopg2.pool import ThreadedConnectionPool, PoolError
 from datetime import date, datetime, time as datetime_time, timedelta
@@ -75,6 +76,17 @@ TIERS_CONFIG = {
 CHANCE_SS_PLUS = 0.0001
 
 TEXTOS_PADRAO = {
+    "musica_menu": music_runtime.HELP,
+    "info_musica": (
+        "🎧 <b>Sua cápsula musical</b>\n\n"
+        "Use /musica para conectar Last.fm ou Spotify e gerar sua retrospectiva em imagem. "
+        "A cápsula reúne os artistas e músicas do mês escolhido.\n\n"
+        "<blockquote>/lastfm usuario conecta o perfil público.\n"
+        "/capsula AAAA-MM consulta o mês no Last.fm.\n"
+        "/setspotify abre o login; /spotify AAAA-MM consulta as reproduções disponíveis.</blockquote>\n\n"
+        "O login Spotify pode mostrar um histórico parcial. Para minutos, envie o JSON/ZIP musical "
+        "com a legenda /spotify AAAA-MM.\n\n/apagar remove só seus dados musicais, com confirmação."
+    ),
     "start_texto": (
         "🎧 <b>Ecco-Mix Trick</b>\n\n"
         "🫧 Jogador: <b>{apelido}</b>\n"
@@ -270,6 +282,8 @@ TEXTOS_PADRAO = {
 TEXTOS_PADRAO.update(SHOP_TEXTS)
 
 TEXTOS_META = {
+    "musica_menu": {"titulo": "🎧 /musica · Conexões e comandos musicais", "vars": "(sem variáveis obrigatórias)"},
+    "info_musica": {"titulo": "🎧 /info · Cápsulas musicais", "vars": "(sem variáveis obrigatórias)"},
     "start_texto": {
         "titulo": "🚀 Texto do /start",
         "vars": "{apelido}, {giros}, {dica_apelido}",
@@ -1422,6 +1436,8 @@ async def main():
     app.add_handler(MessageHandler(filters.TEXT, handler_setaremoji), group=-3)
     app.add_handler(MessageHandler(filters.ALL, handler_acesso_canal), group=-1)
     app.add_handler(CallbackQueryHandler(handler_acesso_canal, pattern=r"."), group=-1)
+    music_runtime.register(app, obter_apelido, eh_editor, obter_texto_publico)
+    app.add_handler(CommandHandler("musicastatus", music_runtime.status))
     app.add_handler(CommandHandler('refazerfoto', cmd_refazerfoto), group=-2)
     app.add_handler(CommandHandler(['cancelar', 'cancel'], cmd_cancelar_media), group=-2)
     app.add_handler(MessageHandler(filters.PHOTO | filters.ANIMATION | filters.Document.IMAGE, handler_studio_photo), group=-2)
@@ -1694,8 +1710,12 @@ async def main():
     web_app = web.Application()
     web_app.router.add_post("/webhook", handle_webhook)
     web_app.router.add_get("/", handle_health)
+    web_app.router.add_get("/spotify/callback", music_runtime.oauth_callback)
+    async def cleanup_music(_):
+        await music_runtime.stop()
+    web_app.on_cleanup.append(cleanup_music)
 
-    runner = web.AppRunner(web_app)
+    runner = web.AppRunner(web_app, access_log=None)
     await runner.setup()
     site = web.TCPSite(runner, "0.0.0.0", PORT)
     await site.start()
@@ -1706,6 +1726,7 @@ async def main():
     print("✅ [3/4] Banco de dados pronto!", flush=True)
 
     await app.initialize()
+    await music_runtime.start()
     await app.start()
     asyncio.create_task(eventos_manager.loop_agendado(app.bot))
     await asyncio.to_thread(repor_giros_diarios)
@@ -1722,7 +1743,13 @@ async def main():
     asyncio.create_task(notificar_atualizacao_admins(app.bot))
     print(f"✅ [4/4] Bot online e webhook configurado em {WEBHOOK_URL}/webhook", flush=True)
 
-    await asyncio.Event().wait()
+    try:
+        await asyncio.Event().wait()
+    finally:
+        await runner.shutdown()
+        await app.stop()
+        await runner.cleanup()
+        await app.shutdown()
 
 # Handlers organizados por funcionalidade; serviços compartilhados são ligados após a importação.
 from handlers import player as _player_handlers
