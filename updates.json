@@ -201,8 +201,6 @@
       ],
       "public_summary": "🫧 Mixes agora usam a categoria principal, sem submenus. Só o painel mais recente funciona. Trocas e doações permitem uma negociação ativa por participante; use /cancelarnegociacao para encerrar. Detalhes no canal oficial de atualizações.",
       "public_article": "🫧 <b>Ecco-Mix · mixes e negociações</b>\n\n🎲 <b>Escolha uma categoria e mixe</b>\nUse /mixar, toque em Jogos, Música ou outra categoria principal e escolha a quantidade. O sorteio pode trazer cartas de qualquer subcategoria disponível dentro dela. As regras de disponibilidade das cartas continuam valendo.\n\n<blockquote>Atalho: /mixar musica abre direto a escolha de quantidade em Música. Os botões oferecem 1, 5 e 10; você também pode digitar uma quantidade, até 100 por pedido.</blockquote>\n\n🪟 <b>Um painel atual</b>\nAo abrir outro /mixar, o anterior deixa de valer. Cada painel confirma um único lote. Apertar de novo ou perder a resposta da internet não gera outra entrega por aquela confirmação. Confira sua coleção se o resultado não aparecer.\n\n🔁 <b>Uma negociação por vez</b>\nTrocas, doações e revisões no Sintoniza consideram os dois participantes. Quem já estiver negociando precisa concluir ou encerrar antes de iniciar outra. Apenas manter cartas anunciadas não impede negociar.\n\n<blockquote>Use /cancelarnegociacao para encerrar a negociação ativa. Qualquer participante pode cancelar. Depois de 15 minutos, a sessão expira e seus botões deixam de confirmar.</blockquote>\n\n🛡️ <b>Confirmação e estoque juntos</b>\nO bot confere o estado da proposta e as cópias livres antes de concluir. Uma confirmação encerrada não pode transferir de novo. Painéis e propostas de versões anteriores podem pedir que você abra o comando novamente.\n\n📖 Consulte /comandos para os atalhos. As últimas atualizações detalhadas ficam neste canal oficial."
-    }
-      ]
     },
     {
       "id": "2026-12-04-alertas-imediatos",
@@ -213,4 +211,16 @@
       "pages": [
         "🚨 <b>Alertas de segurança mais claros</b>\n\nAlertas de cliques bloqueados agora são enviados automaticamente ao grupo administrativo configurado, assim que o limite é atingido. Não é necessário usar /seguranca para disparar o aviso.\n\n<blockquote>/seguranca agora mostra os registros em mensagens legíveis. O comando não envia mais um arquivo JSON.</blockquote>\n\nA entrega continua sem banimento automático: o alerta é um sinal para revisão da equipe."
       ]
+    },
+    {
+      "id": "2026-12-04-fila-alertas",
+      "date": "2026-12-04",
+      "notify": true,
+      "standalone": true,
+      "preserve_previous": true,
+      "pages": [
+        "🛡️ <b>Entrega dos alertas</b>\n\nO bot verifica o grupo configurado ao iniciar e tenta reenviar alertas pendentes a cada 15 segundos, sem depender de /seguranca ou de novos cliques. Os avisos continuam em mensagens legíveis.\n\n<blockquote>Os registros do servidor agora distinguem envio confirmado, falha de entrega e grupo que mudou de ID. Nenhum alerta aplica banimento automático.</blockquote>\n\nTambém foi corrigido o arquivo de atualizações que impedia os avisos da equipe na inicialização. Os avisos anteriores foram preservados."
+      ]
     }
+  ]
+}

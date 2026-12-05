@@ -1,4 +1,8 @@
 import unittest
+import asyncio
+import json
+from pathlib import Path
+from telegram.error import ChatMigrated, Forbidden
 from contextlib import contextmanager
 from types import SimpleNamespace as N
 from unittest.mock import patch,AsyncMock
@@ -34,6 +38,45 @@ class SecurityTests(unittest.TestCase):
         result,sql=self.record([('unique',),(30,1),None]);self.assertIsNone(result)
 
 class DeliveryTests(unittest.IsolatedAsyncioTestCase):
+    def details(self):
+        return dict(observed_at='2026-12-04T22:00:00+00:00',username='teste',user=7,
+            flow='mix',action='confirmar',button='1',chat=-123,message=2,
+            operation='reference',same_button_3s=10,clicks_10s=10)
+
+    async def test_success_sends_text_and_only_then_marks_sent(self):
+        bot=N(send_message=AsyncMock())
+        with patch.object(log,'destination_id',return_value='-123'),patch.object(log,'pending',return_value=[(42,self.details())]),patch.object(log,'mark_sent') as mark:
+            await log.deliver(bot)
+            bot.send_message.assert_awaited_once()
+            self.assertEqual(bot.send_message.call_args.args[0],-123)
+            self.assertIn('Cliques incomuns',bot.send_message.call_args.args[1])
+            mark.assert_called_once_with(42)
+
+    async def test_delivery_failure_keeps_pending_and_retry_succeeds(self):
+        bot=N(send_message=AsyncMock(side_effect=[Forbidden('denied'),None]))
+        with patch.object(log,'destination_id',return_value='-123'),patch.object(log,'pending',return_value=[(42,self.details())]),patch.object(log,'mark_sent') as mark:
+            with self.assertLogs(log.logger,level='ERROR'):
+                await log.deliver(bot)
+            mark.assert_not_called()
+            await log.deliver(bot)
+            mark.assert_called_once_with(42)
+
+    async def test_migrated_group_reports_new_id_without_marking_sent(self):
+        bot=N(send_message=AsyncMock(side_effect=ChatMigrated(-100123)))
+        with patch.object(log,'destination_id',return_value='-123'),patch.object(log,'pending',return_value=[(42,self.details())]),patch.object(log,'mark_sent') as mark:
+            with self.assertLogs(log.logger,level='ERROR') as captured:
+                await log.deliver(bot)
+            self.assertIn('-100123',' '.join(captured.output))
+            mark.assert_not_called()
+
+    async def test_worker_retries_without_callbacks_and_can_stop(self):
+        with patch.object(log,'diagnose_destination',new=AsyncMock()) as diagnose,patch.object(log,'deliver',new=AsyncMock(side_effect=[RuntimeError('db unavailable'),None])) as delivery,patch.object(log.asyncio,'sleep',new=AsyncMock(side_effect=[None,asyncio.CancelledError()])):
+            with self.assertLogs(log.logger,level='ERROR'):
+                with self.assertRaises(asyncio.CancelledError):
+                    await log.delivery_worker(N())
+            self.assertEqual(delivery.await_count,2)
+            diagnose.assert_awaited_once()
+
     async def test_missing_destination_keeps_alerts_persisted(self):
         with patch.dict('os.environ',{'ADMIN_SECURITY_CHAT_ID':''}),patch.object(log,'pending') as pending:
             await log.deliver(N(send_message=AsyncMock()));pending.assert_not_called()
@@ -44,6 +87,11 @@ class DeliveryTests(unittest.IsolatedAsyncioTestCase):
             delivery.assert_not_called()
 
 class DestinationTests(unittest.TestCase):
+    def test_updates_file_parses_and_has_unique_ids(self):
+        data=json.loads((Path(__file__).resolve().parents[1]/'updates.json').read_text(encoding='utf-8'))
+        ids=[r['id'] for r in data['releases']]
+        self.assertEqual(len(ids),len(set(ids)))
+
     def test_authorized_default_and_explicit_disable(self):
         with patch.dict('os.environ',{},clear=True):self.assertEqual(log.destination_id(),'-5316431616')
         with patch.dict('os.environ',{'ADMIN_SECURITY_CHAT_ID':''}):self.assertEqual(log.destination_id(),'')

@@ -3,6 +3,7 @@ import asyncio,hashlib,io,json,logging,os
 from datetime import datetime,timezone
 from html import escape
 from zoneinfo import ZoneInfo
+from telegram.error import ChatMigrated
 from .beta_common import tx,S
 
 SCHEMA="""
@@ -75,6 +76,35 @@ def destination_id():
     return os.getenv('ADMIN_SECURITY_CHAT_ID',DEFAULT_SECURITY_CHAT_ID).strip()
 
 _delivery_lock=asyncio.Lock()
+logger=logging.getLogger(__name__)
+
+def mark_sent(ident):
+    with tx() as cur:cur.execute('UPDATE security_alerts SET sent=TRUE WHERE id=%s',(ident,))
+
+async def diagnose_destination(bot):
+    destination=destination_id()
+    if not destination:
+        logger.error('Segurança: ADMIN_SECURITY_CHAT_ID está vazio; alertas automáticos desativados.')
+        return
+    try:
+        chat=await bot.get_chat(int(destination))
+        member=await bot.get_chat_member(chat.id,bot.id)
+        logger.warning('Segurança: destino=%s tipo=%s vínculo=%s. Entrega será confirmada ao enviar um alerta.',chat.id,chat.type,member.status)
+    except ChatMigrated as exc:
+        logger.error('Segurança: grupo migrado. Atualize ADMIN_SECURITY_CHAT_ID para %s no servidor.',exc.new_chat_id)
+    except Exception:
+        logger.exception('Segurança: não foi possível consultar o grupo %s. Confira o ID e a participação do bot.',destination)
+
+async def delivery_worker(bot):
+    """Reenvia pendências mesmo sem novos cliques ou /seguranca."""
+    await diagnose_destination(bot)
+    while True:
+        try:
+            await deliver(bot)
+        except Exception:
+            logger.exception('Segurança: falha na fila; nova tentativa em 15 segundos.')
+        await asyncio.sleep(15)
+
 async def deliver(bot):
     destination=destination_id()
     if not destination:return
@@ -82,9 +112,13 @@ async def deliver(bot):
         for ident,details in await asyncio.to_thread(pending):
             if isinstance(details,str):details=json.loads(details)
             try:await bot.send_message(int(destination),alert_text(details),parse_mode='HTML')
+            except ChatMigrated as exc:
+                logger.error('Segurança: alerta %s pendente; grupo migrado. Atualize ADMIN_SECURITY_CHAT_ID para %s.',ident,exc.new_chat_id)
+                break
             except Exception:
-                logging.getLogger(__name__).exception('Alerta de segurança pendente de envio');break
-            with tx() as cur:cur.execute('UPDATE security_alerts SET sent=TRUE WHERE id=%s',(ident,))
+                logger.exception('Segurança: alerta %s pendente para grupo %s; envio falhou.',ident,destination);break
+            await asyncio.to_thread(mark_sent,ident)
+            logger.warning('Segurança: alerta %s entregue ao grupo %s.',ident,destination)
 
 async def observe(update,ctx):
     q=update.callback_query

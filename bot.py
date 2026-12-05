@@ -1753,6 +1753,8 @@ async def main():
     await app.initialize()
     await music_runtime.start()
     await app.start()
+    from handlers.security_log import delivery_worker
+    security_delivery_task = asyncio.create_task(delivery_worker(app.bot))
     asyncio.create_task(eventos_manager.loop_agendado(app.bot))
     await asyncio.to_thread(repor_giros_diarios)
     asyncio.create_task(loop_reposicao_diaria())
@@ -1771,6 +1773,8 @@ async def main():
     try:
         await asyncio.Event().wait()
     finally:
+        security_delivery_task.cancel()
+        await asyncio.gather(security_delivery_task, return_exceptions=True)
         await runner.shutdown()
         await app.stop()
         await runner.cleanup()
