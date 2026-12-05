@@ -242,5 +242,13 @@
         "🫧 <b>Radar Ecco-Mix</b>\n\n/seguranca mostra os cliques recebidos nos últimos 15 minutos e as ocorrências por jogador em 24 horas e 7 dias, além dos alertas recentes.\n\n<blockquote>Rajadas são sinalizadas a cada 5 cliques no mesmo botão em 3 segundos ou 15 do jogador em 10 segundos. Tentativas bloqueadas recorrentes voltam a ser registradas após 10 segundos.</blockquote>\n\nOs avisos servem para revisão, sem acusação ou banimento automático."
       ]
     }
+    ,{
+      "id": "2026-12-05-beta-diagnostico",
+      "date": "2026-12-05",
+      "notify": false,
+      "standalone": true,
+      "preserve_previous": true,
+      "pages": ["📊 <b>Análise interna da beta</b>\n\nO ZIP de /beta inclui comandos recebidos, cliques, alertas, eventos econômicos e snapshots de saldos, inventário, negociações e ofertas.\n\n<blockquote>O manifesto identifica a versão, contagens, limites e contas de teste. Um guia orienta a análise das ocorrências sem tratar suspeitas como prova de fraude.</blockquote>\n\nO registro de comandos começa nesta versão. Argumentos, conversas e credenciais não são exportados. Use /beta 7 para os últimos sete dias."]
+    }
   ]
 }

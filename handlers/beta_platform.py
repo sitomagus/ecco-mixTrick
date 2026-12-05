@@ -69,6 +69,8 @@ async def auxiliary_text(update,ctx):
         ctx.user_data.pop('studio_check_input',None);ctx.args=[text];await safe(studio_check.command)(update,ctx)
 
 def register(app,namespace):
+    from .beta_diagnostics import observe_command
+    app.add_handler(MessageHandler(filters.COMMAND,observe_command),group=-301)
     from .negotiations import command as cancel_negotiation
     from .security_log import observe,report
     app.add_handler(CallbackQueryHandler(observe),group=-300)

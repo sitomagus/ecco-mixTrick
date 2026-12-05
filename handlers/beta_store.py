@@ -48,6 +48,8 @@ def initialize(get_db):
     conn=get_db();cur=conn.cursor()
     try:
         cur.execute(SCHEMA)
+        from .beta_diagnostics import SCHEMA as USAGE_SCHEMA
+        cur.execute(USAGE_SCHEMA)
         from .security_log import SCHEMA as SECURITY_SCHEMA
         cur.execute(SECURITY_SCHEMA)
         from .transfer_safety import SCHEMA as TRANSFER_SCHEMA

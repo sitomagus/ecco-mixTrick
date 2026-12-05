@@ -150,8 +150,11 @@ async def report(update,ctx):
              'wishlist_to_mix_drop_days':{'observations':len(waits),'average':round(sum(waits)/len(waits),2) if waits else None,
              'limit':'Somente interesses e drops observados neste período; não representa toda obtenção por troca/loja.'}}
     import zipfile
+    from .beta_diagnostics import collect,write_archive
+    diagnostic=await asyncio.to_thread(collect,since)
     output=io.BytesIO()
     with zipfile.ZipFile(output,'w',zipfile.ZIP_DEFLATED) as z:
+        write_archive(z,diagnostic)
         z.writestr('resumo.json',json.dumps(summary,ensure_ascii=False,indent=2))
         z.writestr('LEIA-ME.txt',f"Ecco-Mix · análise da beta\nPeríodo: {days} dias\nContas ativas: {active}\nRegras: {VERSION}\n\nTotais:\n"+'\n'.join(f'{key}: {value}' for key,value in totals.items())+'\n\n'+summary['limits'])
         z.writestr('eventos.jsonl','\n'.join(json.dumps({'at':r[0].isoformat(),'version':r[1],'account':r[2],'kind':r[3],'details':r[4]},ensure_ascii=False) for r in rows))
