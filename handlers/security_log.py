@@ -54,16 +54,20 @@ def record(q,fields):
 def alert_text(d):
     when=datetime.fromisoformat(d['observed_at']).astimezone(ZoneInfo('America/Sao_Paulo')).strftime('%d/%m/%Y %H:%M:%S %Z')
     reason=escape(d.get('reason','Frequência elevada'))
-    kind='Ocorrência bloqueada' if d.get('reason') else 'Cliques incomuns'
-    return (f'🫧 <b>Radar Ecco-Mix · {kind}</b>\n\n'
-        f"💧 <b>Jogador:</b> @{escape(d['username']) or 'sem_username'} (<code>{d['user']}</code>)\n"
-        f"🧭 <b>Fluxo:</b> <code>{escape(d['flow'])} · {escape(d['action'])}</code>\n"
-        f"🔘 <b>Botão:</b> {escape(d['button'])}\n🕒 <b>Horário:</b> {when}\n"
-        f"📍 <b>Origem:</b> Chat <code>{d['chat']}</code> · msg <code>{d['message']}</code>\n"
-        f"💠 <b>Ref.:</b> <code>{d['operation']}</code>\n\n"
-        f"<blockquote>📡 <b>Detalhes da ocorrência</b>\n{reason}\n"
-        f"• {d['same_button_3s']} cliques neste botão em 3 s\n• {d['clicks_10s']} cliques do jogador em 10 s</blockquote>\n\n"
-        '<i>🪼 Sinal para revisão da equipe — sem acusação ou banimento automático.</i>')
+    kind='Ação bloqueada' if d.get('reason') else 'Frequência elevada'
+    return (f'🛡️ <b>Ecco-Mix · {kind}</b>\n'
+        '╭────────────────────\n'
+        f"│ 👤 <b>Jogador</b>  @{escape(d['username']) or 'sem_username'}\n"
+        f"│ 🆔 <code>{d['user']}</code>\n"
+        f"│ 🧭 <b>Fluxo</b>  <code>{escape(d['flow'])} · {escape(d['action'])}</code>\n"
+        f"│ 🔘 <b>Botão</b>  {escape(d['button'])}\n"
+        f"│ 🕒 <b>Quando</b>  {when}\n"
+        '╰────────────────────\n\n'
+        f'<blockquote>📡 <b>O que aconteceu</b>\n{reason}\n\n'
+        f"⚡ {d['same_button_3s']} no mesmo botão · 3 s\n"
+        f"📊 {d['clicks_10s']} do jogador · 10 s</blockquote>\n\n"
+        f"<i>📍 Chat <code>{d['chat']}</code> · msg <code>{d['message']}</code> · ref. <code>{d['operation']}</code></i>\n"
+        '<i>🪼 Sinal para revisão da equipe. Nenhum banimento automático.</i>')
 
 
 def diagnostics():
