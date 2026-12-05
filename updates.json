@@ -215,11 +215,21 @@
     {
       "id": "2026-12-04-fila-alertas",
       "date": "2026-12-04",
-      "notify": true,
+      "notify": false,
       "standalone": true,
       "preserve_previous": true,
       "pages": [
         "🛡️ <b>Entrega dos alertas</b>\n\nO bot verifica o grupo configurado ao iniciar e tenta reenviar alertas pendentes a cada 15 segundos, sem depender de /seguranca ou de novos cliques. Os avisos continuam em mensagens legíveis.\n\n<blockquote>Os registros do servidor agora distinguem envio confirmado, falha de entrega e grupo que mudou de ID. Nenhum alerta aplica banimento automático.</blockquote>\n\nTambém foi corrigido o arquivo de atualizações que impedia os avisos da equipe na inicialização. Os avisos anteriores foram preservados."
+      ]
+    },
+    {
+      "id": "2026-12-04-destino-seguranca",
+      "date": "2026-12-04",
+      "notify": false,
+      "standalone": true,
+      "preserve_previous": true,
+      "pages": [
+        "🛡️ <b>Alertas de segurança</b>\n\nCorrigido o destino do grupo após a migração do Telegram. Alertas pendentes voltam a ser enviados automaticamente.\n\n<blockquote>/seguranca mostra os avisos recentes em mensagens separadas e legíveis.</blockquote>"
       ]
     }
   ]

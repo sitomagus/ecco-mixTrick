@@ -70,7 +70,7 @@ def pending():
         cur.execute('SELECT id,details FROM security_alerts WHERE NOT sent ORDER BY id LIMIT 20')
         return cur.fetchall()
 
-DEFAULT_SECURITY_CHAT_ID='-5316431616'
+DEFAULT_SECURITY_CHAT_ID='-1005899686211'
 
 def destination_id():
     return os.getenv('ADMIN_SECURITY_CHAT_ID',DEFAULT_SECURITY_CHAT_ID).strip()
@@ -138,11 +138,10 @@ async def report(update,ctx):
     if not rows:
         await update.effective_message.reply_text('🛡️ Nenhum alerta de atividade suspeita registrado.')
         return
-    blocos=[]
-    for at,uid,details,sent in rows:
+    await update.effective_message.reply_text(f'🛡️ <b>Alertas de segurança</b> · {len(rows)} registros',parse_mode='HTML')
+    for at,uid,details,sent in rows[:10]:
         if isinstance(details,str):details=json.loads(details)
-        blocos.append(alert_text(details)+f"\n📨 {'entregue' if sent else 'pendente'}")
-    texto='🛡️ <b>Alertas de segurança</b> · últimos '+str(len(rows))+'\n\n'+'\n\n'.join(blocos)
-    for inicio in range(0,len(texto),3900):
-        await update.effective_message.reply_text(texto[inicio:inicio+3900],parse_mode='HTML')
+        await update.effective_message.reply_text(alert_text(details)+f"\n📨 {'entregue' if sent else 'pendente'}",parse_mode='HTML')
+    if len(rows)>10:
+        await update.effective_message.reply_text(f'Mostrando os 10 avisos mais recentes de {len(rows)}.')
     await deliver(ctx.bot)
