@@ -10,6 +10,12 @@ __all__ = ["bloqueio_nao_admin", "_studio_teclado", "_mostrar_studio", "studio_u
 async def cmd_radar_sticker(update, context):
     if not tem_permissao(update.effective_user.id, "equipe"):
         return
+    replied = getattr(update.effective_message, "reply_to_message", None)
+    if replied and getattr(replied, "sticker", None):
+        with tx() as cur:
+            cur.execute("INSERT INTO config_textos(chave,valor) VALUES(%s,%s) ON CONFLICT(chave) DO UPDATE SET valor=EXCLUDED.valor", ("security_alert_sticker", replied.sticker.file_id))
+        await update.effective_message.reply_text("✅ Sticker divisor do Radar atualizado.")
+        return
     context.user_data["radar_sticker_pending"] = True
     await update.effective_message.reply_text("🛡️ Envie agora o sticker transparente que será usado como divisor dos alertas do Radar.")
 
