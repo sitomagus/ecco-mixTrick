@@ -137,7 +137,7 @@ class AccessTests(unittest.TestCase):
         import json
         releases = json.loads(Path('updates.json').read_text(encoding='utf-8'))['releases']
         self.assertIs(next(r for r in releases if r['id']=='2026-12-04-console-contas')['notify'], False)
-        self.assertIs(releases[-1]['notify'],True)
+        self.assertIs(releases[-1]['notify'],False)
         self.assertEqual(len({r['id'] for r in releases}), len(releases))
 
 

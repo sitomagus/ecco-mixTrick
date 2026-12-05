@@ -231,6 +231,16 @@
       "pages": [
         "🛡️ <b>Alertas de segurança</b>\n\nCorrigido o destino do grupo após a migração do Telegram. Alertas pendentes voltam a ser enviados automaticamente.\n\n<blockquote>/seguranca mostra os avisos recentes em mensagens separadas e legíveis.</blockquote>"
       ]
+    },
+    {
+      "id": "2026-12-04-radar-diagnostico",
+      "date": "2026-12-04",
+      "notify": false,
+      "standalone": true,
+      "preserve_previous": true,
+      "pages": [
+        "🫧 <b>Radar Ecco-Mix</b>\n\n/seguranca mostra os cliques recebidos nos últimos 15 minutos e as ocorrências por jogador em 24 horas e 7 dias, além dos alertas recentes.\n\n<blockquote>Rajadas são sinalizadas a cada 5 cliques no mesmo botão em 3 segundos ou 15 do jogador em 10 segundos. Tentativas bloqueadas recorrentes voltam a ser registradas após 10 segundos.</blockquote>\n\nOs avisos servem para revisão, sem acusação ou banimento automático."
+      ]
     }
   ]
 }

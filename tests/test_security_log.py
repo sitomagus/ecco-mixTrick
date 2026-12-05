@@ -26,16 +26,16 @@ class SecurityTests(unittest.TestCase):
         result,sql=self.record([None]);self.assertIsNone(result);self.assertEqual(len(sql),2)
 
     def test_below_threshold_does_not_alert(self):
-        result,sql=self.record([('unique',),(9,9)]);self.assertIsNone(result)
+        result,sql=self.record([('unique',),(4,4)]);self.assertIsNone(result)
 
     def test_same_button_threshold_produces_full_alert(self):
-        result,sql=self.record([('unique',),(10,10),(7,),(42,)])
-        ident,d=result;self.assertEqual(ident,42);self.assertEqual(d['same_button_3s'],10)
-        message=log.alert_text(d);self.assertIn('&lt;user&gt;',message);self.assertIn('10 cliques',message)
+        result,sql=self.record([('unique',),(5,5),(42,)])
+        ident,d=result;self.assertEqual(ident,42);self.assertEqual(d['same_button_3s'],5)
+        message=log.alert_text(d);self.assertIn('&lt;user&gt;',message);self.assertIn('5 cliques',message)
         self.assertNotIn('private-confirm-token',message)
 
     def test_cross_button_threshold_and_throttle(self):
-        result,sql=self.record([('unique',),(30,1),None]);self.assertIsNone(result)
+        result,sql=self.record([('unique',),(15,1),(42,)]);self.assertEqual(result[0],42)
 
 class DeliveryTests(unittest.IsolatedAsyncioTestCase):
     def details(self):
@@ -77,6 +77,17 @@ class DeliveryTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(delivery.await_count,2)
             diagnose.assert_awaited_once()
 
+    async def test_report_shows_below_threshold_clicks_without_alerts(self):
+        @contextmanager
+        def fake():yield N(execute=lambda *a:None,fetchall=lambda:[])
+        message=N(reply_text=AsyncMock())
+        with patch.dict(log.S,{'SUPER_ADMINS':[7]}),patch.object(log,'tx',fake),patch.object(log,'diagnostics',return_value=([(7,'test','mix','<botao>',4,4,3,None)],[])):
+            await log.report(N(effective_user=N(id=7),effective_message=message),N())
+        text=message.reply_text.call_args_list[0].args[0]
+        self.assertIn('4 no período',text)
+        self.assertIn('&lt;botao&gt;',text)
+        self.assertIn('Nenhuma ocorrência',text)
+
     async def test_missing_destination_keeps_alerts_persisted(self):
         with patch.dict('os.environ',{'ADMIN_SECURITY_CHAT_ID':''}),patch.object(log,'pending') as pending:
             await log.deliver(N(send_message=AsyncMock()));pending.assert_not_called()
@@ -93,6 +104,6 @@ class DestinationTests(unittest.TestCase):
         self.assertEqual(len(ids),len(set(ids)))
 
     def test_authorized_default_and_explicit_disable(self):
-        with patch.dict('os.environ',{},clear=True):self.assertEqual(log.destination_id(),'-5316431616')
+        with patch.dict('os.environ',{},clear=True):self.assertEqual(log.destination_id(),'-1005899686211')
         with patch.dict('os.environ',{'ADMIN_SECURITY_CHAT_ID':''}):self.assertEqual(log.destination_id(),'')
         with patch.dict('os.environ',{'ADMIN_SECURITY_CHAT_ID':'-100123'}):self.assertEqual(log.destination_id(),'-100123')

@@ -144,6 +144,8 @@ async def cmd_trocar(update: Update, context: ContextTypes.DEFAULT_TYPE):
     try:
         with tx() as cur:session_token=begin(cur,remetente.id,destinatario_id,'trade')
     except ValueError as error:
+        from .transfer_safety import suspicious
+        await suspicious(update,context,str(error))
         await msg.reply_text(str(error));return
     context.user_data["tradeui"] = {
         "session_token": session_token,
@@ -367,6 +369,8 @@ async def cmd_doar(update: Update, context: ContextTypes.DEFAULT_TYPE):
     try:
         with tx() as cur:session_token=begin(cur,user.id,destino_id,'donation')
     except ValueError as error:
+        from .transfer_safety import suspicious
+        await suspicious(update,context,str(error))
         await msg.reply_text(str(error));return
     context.user_data["doarui"] = {
         "session_token": session_token,

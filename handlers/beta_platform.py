@@ -13,9 +13,12 @@ def safe(handler):
             if not update.callback_query:await public_updates.notice_next(update,ctx)
         except ApplicationHandlerStop:raise
         except (ValueError,KeyError,IndexError) as error:
+            if not update.callback_query and isinstance(error,ValueError) and 'negociação ativa' in str(error):
+                from .transfer_safety import suspicious
+                await suspicious(update,ctx,str(error))
             if update.callback_query and isinstance(error,ValueError):
                 from .transfer_safety import suspicious
-                if (update.callback_query.data or '').startswith(('btrade|','sint|confirm')):
+                if (update.callback_query.data or '').startswith(('btrade|','sint|confirm','weekly')):
                     await suspicious(update,ctx,str(error)[:160])
             text=str(error) if isinstance(error,ValueError) else 'Confira os argumentos. Use /admininfo ou /comandos para ver os exemplos.'
             await update.effective_message.reply_text(text)

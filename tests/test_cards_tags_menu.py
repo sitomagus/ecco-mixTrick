@@ -187,7 +187,7 @@ class MediaMenuTests(unittest.TestCase):
     def test_update_pages_grouped_short_valid_html(self):
         import xml.etree.ElementTree as ET
         release=json.loads(Path('updates.json').read_text(encoding='utf-8'))['releases'][-1]
-        self.assertTrue(release['notify'])
+        self.assertFalse(release['notify'])
         for page in release['pages']:
             ET.fromstring('<root>'+page+'</root>')
             self.assertLessEqual(len(re.sub('<[^>]+>','',page)),750)

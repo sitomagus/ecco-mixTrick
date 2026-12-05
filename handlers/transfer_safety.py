@@ -18,7 +18,13 @@ async def suspicious(update,ctx,reason):
     import asyncio
     from datetime import datetime,timezone
     q=update.callback_query
-    if not q or not q.message:return
+    if not q:
+        from types import SimpleNamespace
+        msg=update.effective_message
+        if not msg:return
+        q=SimpleNamespace(from_user=update.effective_user,message=msg,
+            data=(msg.text or '/negociacao').split()[0],id='command')
+    if not q.message:return
     flow,action,operation,button=identity(q)
     details=dict(user=q.from_user.id,username=q.from_user.username or '',flow=flow,action=action,
         operation=operation,button=button,chat=q.message.chat.id,message=q.message.message_id,
@@ -36,7 +42,7 @@ def record_blocked(details):
     with tx() as cur:
         # Consultas ficam fora do laço de respostas do Telegram.
         cur.execute('SELECT pg_advisory_xact_lock(%s)',(details['user'],))
-        cur.execute("SELECT 1 FROM security_alerts WHERE user_id=%s AND details->>'operation'=%s AND details->>'reason'=%s LIMIT 1",(details['user'],details['operation'],details['reason']))
+        cur.execute("SELECT 1 FROM security_alerts WHERE user_id=%s AND details->>'operation'=%s AND details->>'reason'=%s AND at>=now()-interval '10 seconds' LIMIT 1",(details['user'],details['operation'],details['reason']))
         if cur.fetchone():return False
         cur.execute("""SELECT COUNT(*),COUNT(*) FILTER(WHERE operation=%s AND at>=now()-interval '3 seconds')
           FROM security_clicks WHERE user_id=%s AND at>=now()-interval '10 seconds'""",(details['operation'],details['user']))

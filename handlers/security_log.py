@@ -43,11 +43,8 @@ def record(q,fields):
         cur.execute("""SELECT COUNT(*),COUNT(*) FILTER(WHERE operation=%s AND at>=now()-interval '3 seconds')
           FROM security_clicks WHERE user_id=%s AND at>=now()-interval '10 seconds'""",(operation,uid))
         total,repeated=cur.fetchone()
-        if repeated<10 and total<30:return None
-        cur.execute("""INSERT INTO security_alert_clock VALUES(%s,now()) ON CONFLICT(user_id)
-          DO UPDATE SET last_alert=EXCLUDED.last_alert WHERE security_alert_clock.last_alert<=now()-interval '30 seconds'
-          RETURNING user_id""",(uid,))
-        if not cur.fetchone():return None
+        # Um aviso ao cruzar cada faixa; todos os cliques continuam registrados.
+        if not ((repeated >= 5 and repeated % 5 == 0) or (total >= 15 and total % 15 == 0)):return None
         details=dict(user=uid,username=q.from_user.username or '',flow=flow,action=action,operation=operation,
             button=button,chat=q.message.chat.id,message=q.message.message_id,clicks_10s=total,same_button_3s=repeated,
             observed_at=datetime.now(timezone.utc).isoformat(),status='Atividade incomum; resultado da transferência não inferido.')
@@ -56,14 +53,33 @@ def record(q,fields):
 
 def alert_text(d):
     when=datetime.fromisoformat(d['observed_at']).astimezone(ZoneInfo('America/Sao_Paulo')).strftime('%d/%m/%Y %H:%M:%S %Z')
-    return ('🚨 <b>Cliques incomuns</b>\n\n'
-        f"👤 @{escape(d['username']) or 'sem_username'} · <code>{d['user']}</code>\n"
-        f"🧭 {escape(d['flow'])} · {escape(d['action'])}\n🔘 {escape(d['button'])}\n"
-        f"🕒 {when}\n📍 Chat <code>{d['chat']}</code> · mensagem {d['message']}\n"
-        f"🔎 Referência <code>{d['operation']}</code>\n"
-        f"⚑ {escape(d.get('reason','Frequência elevada'))}\n\n"
-        f"<blockquote>{d['same_button_3s']} cliques neste botão em 3 s\n{d['clicks_10s']} cliques do jogador em 10 s</blockquote>\n\n"
-        'Sinal para revisão, sem acusação ou banimento automático. Conta apenas solicitações recebidas pelo bot.')
+    reason=escape(d.get('reason','Frequência elevada'))
+    kind='Ocorrência bloqueada' if d.get('reason') else 'Cliques incomuns'
+    return (f'🫧 <b>Radar Ecco-Mix · {kind}</b>\n\n'
+        f"💧 <b>Jogador:</b> @{escape(d['username']) or 'sem_username'} (<code>{d['user']}</code>)\n"
+        f"🧭 <b>Fluxo:</b> <code>{escape(d['flow'])} · {escape(d['action'])}</code>\n"
+        f"🔘 <b>Botão:</b> {escape(d['button'])}\n🕒 <b>Horário:</b> {when}\n"
+        f"📍 <b>Origem:</b> Chat <code>{d['chat']}</code> · msg <code>{d['message']}</code>\n"
+        f"💠 <b>Ref.:</b> <code>{d['operation']}</code>\n\n"
+        f"<blockquote>📡 <b>Detalhes da ocorrência</b>\n{reason}\n"
+        f"• {d['same_button_3s']} cliques neste botão em 3 s\n• {d['clicks_10s']} cliques do jogador em 10 s</blockquote>\n\n"
+        '<i>🪼 Sinal para revisão da equipe — sem acusação ou banimento automático.</i>')
+
+
+def diagnostics():
+    with tx() as cur:
+        cur.execute("""SELECT user_id,MAX(username),flow,button,COUNT(*),
+          COUNT(*) FILTER(WHERE at>=now()-interval '10 seconds'),
+          COUNT(*) FILTER(WHERE at>=now()-interval '3 seconds'),MAX(at)
+          FROM security_clicks WHERE at>=now()-interval '15 minutes'
+          GROUP BY user_id,flow,button ORDER BY MAX(at) DESC LIMIT 10""")
+        clicks=cur.fetchall()
+        cur.execute("""SELECT user_id,COUNT(*) FILTER(WHERE at>=now()-interval '24 hours'),COUNT(*)
+          FROM security_alerts WHERE at>=now()-interval '7 days'
+          GROUP BY user_id ORDER BY COUNT(*) DESC LIMIT 10""")
+        ranking=cur.fetchall()
+    return clicks,ranking
+
 
 def pending():
     with tx() as cur:
@@ -135,13 +151,18 @@ async def report(update,ctx):
     with tx() as cur:
         cur.execute('SELECT at,user_id,details,sent FROM security_alerts ORDER BY id DESC LIMIT 200')
         rows=cur.fetchall()
+    clicks,ranking=await asyncio.to_thread(diagnostics)
+    header='🫧 <b>Radar Ecco-Mix</b>\n\n<b>Cliques recebidos · últimos 15 min</b>\n'
+    header+='\n'.join(f"• <code>{uid}</code> · {escape(flow)} · {escape(button[:40])}\n  {n} no período · {n3}/3 s · {n10}/10 s" for uid,username,flow,button,n,n10,n3,last in clicks) or 'Nenhum clique registrado nesse período.'
+    header+='\n\n<b>Ocorrências para revisão · 24 h / 7 dias</b>\n'
+    header+='\n'.join(f'• <code>{uid}</code> · {day} / {week}' for uid,day,week in ranking) or 'Nenhuma ocorrência registrada.'
+    header+='\n\n<i>Contagens de solicitações recebidas; não comprovam fraude.</i>'
+    await update.effective_message.reply_text(header,parse_mode='HTML')
     if not rows:
-        await update.effective_message.reply_text('🛡️ Nenhum alerta de atividade suspeita registrado.')
+        await update.effective_message.reply_text('🛡️ Nenhum alerta registrado. Os cliques abaixo do limite aparecem no resumo acima.')
         return
     await update.effective_message.reply_text(f'🛡️ <b>Alertas de segurança</b> · {len(rows)} registros',parse_mode='HTML')
     for at,uid,details,sent in rows[:10]:
         if isinstance(details,str):details=json.loads(details)
         await update.effective_message.reply_text(alert_text(details)+f"\n📨 {'entregue' if sent else 'pendente'}",parse_mode='HTML')
-    if len(rows)>10:
-        await update.effective_message.reply_text(f'Mostrando os 10 avisos mais recentes de {len(rows)}.')
     await deliver(ctx.bot)
