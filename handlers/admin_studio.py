@@ -5,7 +5,23 @@ def bind_namespace(namespace):
     """Disponibiliza os helpers compartilhados do ponto de entrada."""
     globals().update({key: value for key, value in namespace.items() if not key.startswith("__")})
 
-__all__ = ["bloqueio_nao_admin", "_studio_teclado", "_mostrar_studio", "studio_ui_callback", "studio_filter_tier_cmd", "_mostrar_lista_admins", "_mostrar_permissoes_equipe", "_mostrar_banimentos", "handler_banimento_pesquisa", "handler_usuario_banido", "handler_studio_moldura_media", "cmd_studio_help", "cmd_infoadmin", "callback_infoadmin", "studio_menu_callback", "cmd_set_moldura", "cmd_rem_moldura", "cmd_status_molduras", "cmd_lista_cat", "cmd_edit_cat", "cmd_edit_sub", "cmd_del_carta", "cmd_deleteall", "callback_deleteall", "cmd_moverartista", "iniciar_movimento_artista", "studio_moverartista_start", "_montar_lista_artistas_mover", "studio_moverartista_lista_callback", "studio_moverartista_buscar", "studio_moverartista_receber_nome", "studio_moverartista_cancelar", "callback_moverartista", "_salvar_movimento_artista", "cmd_dar_giros", "_teclado_dargiros", "_dar_giros_alvo", "callback_dargiros", "cmd_add_adm", "cmd_add_editor", "cmd_ver_adms", "cmd_rem_adm"]
+__all__ = ["bloqueio_nao_admin", "_studio_teclado", "_mostrar_studio", "studio_ui_callback", "studio_filter_tier_cmd", "_mostrar_lista_admins", "_mostrar_permissoes_equipe", "_mostrar_banimentos", "handler_banimento_pesquisa", "handler_usuario_banido", "handler_studio_moldura_media", "handler_radar_sticker", "cmd_radar_sticker", "cmd_studio_help", "cmd_infoadmin", "callback_infoadmin", "studio_menu_callback", "cmd_set_moldura", "cmd_rem_moldura", "cmd_status_molduras", "cmd_lista_cat", "cmd_edit_cat", "cmd_edit_sub", "cmd_del_carta", "cmd_deleteall", "callback_deleteall", "cmd_moverartista", "iniciar_movimento_artista", "studio_moverartista_start", "_montar_lista_artistas_mover", "studio_moverartista_lista_callback", "studio_moverartista_buscar", "studio_moverartista_receber_nome", "studio_moverartista_cancelar", "callback_moverartista", "_salvar_movimento_artista", "cmd_dar_giros", "_teclado_dargiros", "_dar_giros_alvo", "callback_dargiros", "cmd_add_adm", "cmd_add_editor", "cmd_ver_adms", "cmd_rem_adm"]
+
+async def cmd_radar_sticker(update, context):
+    if not tem_permissao(update.effective_user.id, "equipe"):
+        return
+    context.user_data["radar_sticker_pending"] = True
+    await update.effective_message.reply_text("🛡️ Envie agora o sticker transparente que será usado como divisor dos alertas do Radar.")
+
+async def handler_radar_sticker(update, context):
+    if not context.user_data.get("radar_sticker_pending") or not tem_permissao(update.effective_user.id, "equipe"):
+        return False
+    sticker = update.effective_message.sticker
+    with tx() as cur:
+        cur.execute("INSERT INTO config_textos(chave,valor) VALUES(%s,%s) ON CONFLICT(chave) DO UPDATE SET valor=EXCLUDED.valor", ("security_alert_sticker", sticker.file_id))
+    context.user_data.pop("radar_sticker_pending", None)
+    await update.effective_message.reply_text("✅ Sticker divisor do Radar salvo. Use /radarsticker novamente para substituir.")
+    return True
 
 from handlers.admin_guide import INFOADMIN_PAGES as _INFOADMIN_PAGINAS
 
@@ -99,6 +115,8 @@ def _studio_teclado(page: int, user_id: int) -> InlineKeyboardMarkup:
         if row: botoes.append(row)
     if page == 2:
         botoes.append([InlineKeyboardButton('📊 Análise da beta',callback_data='betastudio|report'),InlineKeyboardButton('📣 Prévia para o canal',callback_data='betastudio|news')])
+        if user_id in SUPER_ADMINS:
+            botoes.append([InlineKeyboardButton('🛡️ Sticker do Radar',callback_data='studio_ui|radarsticker')])
     if page == 1:
         botoes.append([InlineKeyboardButton("🏷️ Gerenciar tags",callback_data="studio_ui|tags")])
     nav = []
@@ -218,6 +236,13 @@ async def studio_ui_callback(update: Update, context: ContextTypes.DEFAULT_TYPE)
     if action == "filter_tier":
         await q.answer()
         await q.edit_message_text("🔎 <b>Filtrar cartas por Tier</b>\nEscolha um tier:", reply_markup=_teclado_filtro_tier(), parse_mode="HTML")
+        return
+    if action == "radarsticker":
+        if q.from_user.id not in SUPER_ADMINS:
+            await q.answer("Somente o superadministrador pode alterar o divisor.", show_alert=True); return
+        context.user_data["radar_sticker_pending"] = True
+        await q.answer()
+        await q.message.reply_text("🛡️ Envie agora o sticker transparente que será usado como divisor dos alertas do Radar.")
         return
     if action == "filter_page":
         tier, page = int(p[2]), int(p[3])

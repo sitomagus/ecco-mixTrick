@@ -95,6 +95,12 @@ DEFAULT_SECURITY_CHAT_ID='-1005899686211'
 def destination_id():
     return os.getenv('ADMIN_SECURITY_CHAT_ID',DEFAULT_SECURITY_CHAT_ID).strip()
 
+def alert_sticker_id():
+    with tx() as cur:
+        cur.execute("SELECT valor FROM config_textos WHERE chave='security_alert_sticker'")
+        row=cur.fetchone()
+    return row[0] if row else ''
+
 _delivery_lock=asyncio.Lock()
 logger=logging.getLogger(__name__)
 
@@ -131,7 +137,10 @@ async def deliver(bot):
     async with _delivery_lock:
         for ident,details in await asyncio.to_thread(pending):
             if isinstance(details,str):details=json.loads(details)
-            try:await bot.send_message(int(destination),alert_text(details),parse_mode='HTML')
+            try:
+                sticker=await asyncio.to_thread(alert_sticker_id)
+                if sticker: await bot.send_sticker(int(destination),sticker)
+                await bot.send_message(int(destination),alert_text(details),parse_mode='HTML')
             except ChatMigrated as exc:
                 logger.error('Segurança: alerta %s pendente; grupo migrado. Atualize ADMIN_SECURITY_CHAT_ID para %s.',ident,exc.new_chat_id)
                 break
