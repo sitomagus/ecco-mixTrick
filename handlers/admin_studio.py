@@ -1,5 +1,6 @@
 """Handlers desta área. Serviços comuns são ligados por bot.py no startup."""
 from __future__ import annotations
+from .beta_common import tx
 
 def bind_namespace(namespace):
     """Disponibiliza os helpers compartilhados do ponto de entrada."""
@@ -8,19 +9,20 @@ def bind_namespace(namespace):
 __all__ = ["bloqueio_nao_admin", "_studio_teclado", "_mostrar_studio", "studio_ui_callback", "studio_filter_tier_cmd", "_mostrar_lista_admins", "_mostrar_permissoes_equipe", "_mostrar_banimentos", "handler_banimento_pesquisa", "handler_usuario_banido", "handler_studio_moldura_media", "handler_radar_sticker", "cmd_radar_sticker", "cmd_studio_help", "cmd_infoadmin", "callback_infoadmin", "studio_menu_callback", "cmd_set_moldura", "cmd_rem_moldura", "cmd_status_molduras", "cmd_lista_cat", "cmd_edit_cat", "cmd_edit_sub", "cmd_del_carta", "cmd_deleteall", "callback_deleteall", "cmd_moverartista", "iniciar_movimento_artista", "studio_moverartista_start", "_montar_lista_artistas_mover", "studio_moverartista_lista_callback", "studio_moverartista_buscar", "studio_moverartista_receber_nome", "studio_moverartista_cancelar", "callback_moverartista", "_salvar_movimento_artista", "cmd_dar_giros", "_teclado_dargiros", "_dar_giros_alvo", "callback_dargiros", "cmd_add_adm", "cmd_add_editor", "cmd_ver_adms", "cmd_rem_adm"]
 
 async def cmd_radar_sticker(update, context):
-    if not tem_permissao(update.effective_user.id, "equipe"):
+    if update.effective_user.id not in SUPER_ADMINS:
         return
     replied = getattr(update.effective_message, "reply_to_message", None)
     if replied and getattr(replied, "sticker", None):
         with tx() as cur:
             cur.execute("INSERT INTO config_textos(chave,valor) VALUES(%s,%s) ON CONFLICT(chave) DO UPDATE SET valor=EXCLUDED.valor", ("security_alert_sticker", replied.sticker.file_id))
+        context.user_data.pop("radar_sticker_pending", None)
         await update.effective_message.reply_text("✅ Sticker divisor do Radar atualizado.")
         return
     context.user_data["radar_sticker_pending"] = True
     await update.effective_message.reply_text("🛡️ Envie agora o sticker transparente que será usado como divisor dos alertas do Radar.")
 
 async def handler_radar_sticker(update, context):
-    if not context.user_data.get("radar_sticker_pending") or not tem_permissao(update.effective_user.id, "equipe"):
+    if not context.user_data.get("radar_sticker_pending") or update.effective_user.id not in SUPER_ADMINS:
         return False
     sticker = update.effective_message.sticker
     with tx() as cur:

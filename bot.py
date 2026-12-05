@@ -1464,7 +1464,7 @@ async def main():
     app.add_handler(CommandHandler("musicastatus", music_runtime.status))
     app.add_handler(CommandHandler('refazerfoto', cmd_refazerfoto), group=-2)
     app.add_handler(CommandHandler(['cancelar', 'cancel'], cmd_cancelar_media), group=-2)
-    app.add_handler(MessageHandler(filters.Sticker, _admin_studio_handlers.handler_radar_sticker), group=-3)
+    app.add_handler(MessageHandler(filters.Sticker.ALL, _admin_studio_handlers.handler_radar_sticker), group=-3)
     app.add_handler(MessageHandler(filters.PHOTO | filters.ANIMATION | filters.Document.IMAGE, handler_studio_photo), group=-2)
     app.add_handler(CallbackQueryHandler(callback_refazerfoto, pattern=r'^redofoto\|'))
     app.add_handler(CallbackQueryHandler(callback_tiercfg, pattern=r'^tiercfg\|'))
